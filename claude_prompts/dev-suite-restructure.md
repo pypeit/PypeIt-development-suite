@@ -94,25 +94,6 @@ Other findings:
   use full file names containing timestamps, and parse log text.  The specutils loaders
   depend on whether the flux step already ran.
 
-### Bugs found along the way
-These are live, and are fixed in the dev suite's `develop` independently of this work
-(see section 6, Phase 0):
-- **Duplicate dict keys** in `_coadd1d['gemini_gmos']` and `_coadd2d['keck_nires']` mean
-  the GS_HAM_R400_860 coadd1d and the ABBA_wstandard coadd2d never run.
-- **`test_datacube` asserts can never fail.**  They are written as
-  `assert(cond, msg)`, which asserts a non-empty tuple.
-- **`test_frametype::test_hires` typo.**  It has `'lJ0306…'`, so it checks only one
-  setup.
-- **`PypeItSensFuncTest.run` raises a NameError** (it uses an undefined
-  `search_pattern`) when the standard file is missing.
-- **pytest failures don't set the exit code.**
-- **`build_ql_calibs` has broken argument handling** in its fallback `run_devsuite`
-  path.
-- **`wavecalib/` is not runnable**: `test_longslit` takes arguments that pytest can't
-  supply, and `test_ThAr` contains no test function.  It is not carried into
-  `PypeIt-test` (decision 8), so this needs fixing only if the dev suite wants to keep
-  running it.
-
 ## 3. Where and how the work is done
 
 The work happens in a new repository, `PypeIt-test`, seeded from the dev suite with its
@@ -126,7 +107,7 @@ runs, until it is ready to publish.
   (decision 12).
   - It is edited as needed.  Nothing else depends on its commits, so it can be updated
     from `develop` in any way.
-  - Once `agent_file`, which it branches from, is merged into `develop` (Phase 0), it
+  - Since `agent_file`, which it branched from, was merged into `develop` (Phase 0), it
     only adds files under `claude_prompts/`, so it doesn't conflict with `develop`.
   - It is merged into `develop` at cut-over (Phase 10), just before the dev suite's
     testing code is removed.  Merging it early by mistake would only add this document.
@@ -610,7 +591,8 @@ and the Python registry dicts.
   into a new `tests/datasets/<instrument>/<setup>/`, and edits them.  The list of allowed
   topic file names is kept in the templates directory's README.
 - **TOML is read with `tomllib`** (standard library for Python ≥3.11).  Duplicate keys
-  are a parse error, so mistakes like the duplicate dict keys in section 2 can't recur.
+  are a parse error, so a dataset can't silently define the same step twice, as a
+  duplicated key in the Python dicts can.
 - **Validation.**  A dataclass schema (`tests/framework/config.py`) rejects unknown keys
   and unknown step kinds, and checks that every referenced file exists.
 
@@ -739,7 +721,18 @@ Each phase ends with a check that must pass before the next starts.  From Phase 
 each phase is one or more branches in `PypeIt-test`, merged locally into its `develop`
 and pushed to the temporary public repository.  Each keeps `./pypeit_test all` working.
 
-### Phase 0: Commit the plan and merge `agent_file`
+### Phase 0: Commit the plan and merge `agent_file` — **complete (2026-11-23)**
+
+**Status.**  `agent_file` was merged into `develop` (PR #443, `c2568392`), and `develop`
+into `dev-suite-restructure` (`42b21b88`).  Verified on 2026-11-23:
+- `git diff --stat origin/develop...dev-suite-restructure` lists only
+  `claude_prompts/dev-suite-restructure.md`;
+- `origin/develop` has `AGENTS.md`, the `CLAUDE.md` pointer, and the `agent_file` changes
+  to `README.rst`, `.gitignore`, `source_headless_test.sh` and
+  `test_scripts/pypeit_tests.py`;
+- `claude_prompts/dev-suite-test-refactor.md` is gone.
+
+The steps, as planned:
 1. Commit this document to `dev-suite-restructure` under `claude_prompts/`, and delete
    `claude_prompts/dev-suite-test-refactor.md`.  Share it with the team.
 2. **Merge `agent_file` into the dev suite's `develop`**, by the normal PR process.
@@ -755,11 +748,6 @@ and pushed to the temporary public repository.  Each keeps `./pypeit_test all` w
    `claude_prompts/` files.
 
 **Work that runs alongside, and does not gate the phases below:**
-- **Live bug fixes.**  The bugs from section 2 are fixed on a separate branch from the
-  dev suite's `develop`, and merged into `develop` by the normal PR process.  The next
-  sync then brings them into `PypeIt-test`.  Re-enabling the two afterburn tests may
-  expose failures; fix them, or record them as known.  The `wavecalib/` fix is optional,
-  since `wavecalib/` is not carried into `PypeIt-test` (decision 8).
 - **The `construct_template.rst` path** in the main PypeIt repo.  It points at
   `$PYPEIT_DEV/dev_algorithms/wavelengths/template_files/`, which no longer exists; in
   the current layout it should be `$PYPEIT_DEV/pypeitdev/wavelengths/template_files/`.
