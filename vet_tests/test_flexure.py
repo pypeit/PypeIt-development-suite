@@ -85,6 +85,11 @@ def test_spat_flexure_tilts(redux_out):
     # check flexure parameters
     assert par['calibrations']['tiltframe']['process']['spat_flexure_method'] == 'detector', 'Spat flexure should be set to detector'
     assert par['calibrations']['tiltframe']['process']['spat_flexure_maxlag'] == 20, 'Spat flexure maxlag should be 20'
+    # The default slit-edge threshold of Mark4 long slits (set by
+    # KeckLRISSpectrograph.config_specific_par) must be used, so that the real
+    # right end of the slit is traced
+    assert par['calibrations']['slitedges']['edge_thresh'] == 300, \
+        'The slit-edge threshold of Mark4 long slits should be 300'
     # read the tiltimg file
     # NOTE: The spatial flexure is an array with shape (nslits, 2), providing
     # the flexure of the left and right edge of each slit.
@@ -92,7 +97,7 @@ def test_spat_flexure_tilts(redux_out):
     # and the tilt frames (measured from the half-maximum crossings of the slit
     # ends).  The value of about 6 pixels expected previously came from matching
     # the real right end of the slit to an edge that was inserted 7.4 pixels
-    # inside the slit (see edge_thresh in the pypeit file).
+    # inside the slit (with the previous default edge_thresh of 20).
     maxlag = par['calibrations']['tiltframe']['process']['spat_flexure_maxlag']
     tiltimg_file = list(data_redux.glob('Calibrations/Tiltimg_A_0_DET01.fits'))
     assert len(tiltimg_file) == 1, 'No tiltimg files found'
