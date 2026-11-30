@@ -7,6 +7,7 @@ Classes and utility functions for running individual pypeit tests.
 """
 
 
+from importlib import resources
 from pathlib import Path
 import shutil
 import subprocess
@@ -26,7 +27,13 @@ from pypeit import calibrations
 
 from IPython import embed
 
-_COVERAGE_ARGS = ["--source", "pypeit", "--omit", "*PypeIt/pypeit/tests/*,*PypeIt/pypeit/deprecated/*", "--parallel-mode"] 
+# Omit PypeIt's own unit tests from the coverage report.  The path is taken from
+# the installed package so that it does not depend on the name of the directory
+# holding the PypeIt clone.
+_COVERAGE_ARGS = [
+    "--source", "pypeit", "--omit", str(resources.files('pypeit') / 'tests' / '*'),
+    "--parallel-mode"
+]
 
 class PypeItTest(ABC):
     """Abstract base class for classes that run pypeit tests and hold the results from those tests."""
@@ -325,6 +332,57 @@ class PypeItReduceTest(PypeItTest):
             return [self.pyp_file]
         else:
             return []
+
+#: Subdirectory of a setup's redux directory that holds the ``--ncpu`` reduction
+#: produced by :class:`PypeItReduceNcpuTest`, alongside the serial one.
+NCPU_SUBDIR = 'ncpu'
+
+
+class PypeItReduceNcpuTest(PypeItReduceTest):
+    """
+    Test subclass that re-runs ``run_pypeit`` with ``--ncpu`` greater than one.
+
+    PypeIt reduces detectors concurrently when ``[rdx] ncpu > 1``, and its
+    products are required to be identical to the serial ones to machine
+    precision.  This test produces the parallel half of that comparison; the
+    serial half is the ordinary reduce test on the same setup, which must
+    therefore run first.  The two are kept apart by reducing into the
+    :data:`NCPU_SUBDIR` subdirectory of the setup's redux directory rather than
+    into the directory itself, so neither overwrites the other.
+
+    ``vet_tests/test_ncpu.py`` compares the two.
+
+    Args:
+        setup (:class:`~test_scripts.test_main.TestSetup`):
+            The setup to reduce.
+        pargs (:class:`argparse.Namespace`):
+            The parsed command-line arguments.
+        ncpu (:obj:`int`, optional):
+            Number of CPUs to pass to ``run_pypeit --ncpu``.
+    """
+
+    def __init__(self, setup, pargs, ncpu=2):
+        super().__init__(setup, pargs)
+        self.ncpu = ncpu
+        self.description = f'pypeit (--ncpu {ncpu})'
+
+    @property
+    def ncpu_dir(self):
+        """`Path`_ to the directory holding this test's reduction."""
+        return Path(self.setup.rdxdir, NCPU_SUBDIR)
+
+    def build_command_line(self):
+        # Start from an empty directory.  save_exposure *merges* detectors into
+        # an existing spec1d/spec2d rather than replacing it, so re-running into
+        # a directory that already holds products duplicates every object --
+        # which would then show up as a bogus serial/parallel mismatch in
+        # vet_tests/test_ncpu.py rather than as the stale state it is.
+        if self.ncpu_dir.is_dir():
+            shutil.rmtree(self.ncpu_dir)
+        self.ncpu_dir.mkdir(parents=True)
+        return super().build_command_line() \
+                    + ['-r', str(self.ncpu_dir), '--ncpu', str(self.ncpu)]
+
 
 class PypeItReduceStepByStepTest(PypeItTest):
     """Test subclass that runs pypeit_reduce_by_steps"""
