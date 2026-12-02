@@ -1,4 +1,6 @@
-"""Stage the 4MOST LRS-B red commissioning fixture for ESO OB 5148227."""
+"""
+Stage the 4MOST LRS-B red commissioning fixture for ESO OB 5148227.
+"""
 
 import argparse
 import hashlib
@@ -43,6 +45,19 @@ TRACE = 'qmost_trace.npz'
 
 
 def sha256(path):
+    """
+    Hash a staged file.
+
+    Parameters
+    ----------
+    path : :class:`pathlib.Path`
+        File whose bytes are hashed.
+
+    Returns
+    -------
+    str
+        Hexadecimal SHA-256 digest.
+    """
     digest = hashlib.sha256()
     with path.open('rb') as source:
         for block in iter(lambda: source.read(1024 * 1024), b''):
@@ -51,14 +66,28 @@ def sha256(path):
 
 
 def stage_file(source, destination, expected_hash):
+    """
+    Copy or download a fixture file and verify its checksum before publishing.
+
+    Parameters
+    ----------
+    source : str or :class:`pathlib.Path`
+        Archive URL or local file to stage.
+    destination : :class:`pathlib.Path`
+        Path where the verified file is staged.
+    expected_hash : str
+        Expected SHA-256 digest in hexadecimal.
+    """
     if destination.is_file() and sha256(destination) == expected_hash:
         return
     print(f'Staging {destination.name}', flush=True)
     with NamedTemporaryFile(dir=destination.parent, delete=False) as temporary:
         pending = Path(temporary.name)
         try:
-            with (source.open('rb') if isinstance(source, Path)
-                  else urlopen(source, timeout=120)) as stream:
+            stream = source.open('rb') if isinstance(source, Path) else urlopen(
+                source, timeout=120
+            )
+            with stream:
                 shutil.copyfileobj(stream, temporary)
             temporary.close()
             if sha256(pending) != expected_hash:
@@ -69,6 +98,18 @@ def stage_file(source, destination, expected_hash):
 
 
 def unpack_seeds(archive, calib_dir, redux_dir):
+    """
+    Install the calibration seeds and relocate their FITS headers.
+
+    Parameters
+    ----------
+    archive : :class:`pathlib.Path`
+        Verified commissioning ZIP archive.
+    calib_dir : :class:`pathlib.Path`
+        Destination directory for the FITS calibrations.
+    redux_dir : :class:`pathlib.Path`
+        Reduction directory for the trace map.
+    """
     from astropy.io import fits
 
     with ZipFile(archive) as seeds, TemporaryDirectory() as temporary:
@@ -83,11 +124,22 @@ def unpack_seeds(archive, calib_dir, redux_dir):
                         hdu.header['CALIBDIR'] = str(calib_dir)
                 hdus.writeto(calib_dir / name, overwrite=True, checksum=True)
 
-        with seeds.open(f'portable_seed/{TRACE}') as stream, (redux_dir / TRACE).open('wb') as output:
+        trace_path = redux_dir / TRACE
+        with seeds.open(f'portable_seed/{TRACE}') as stream, trace_path.open('wb') as output:
             shutil.copyfileobj(stream, output)
 
 
 def build_lamp_flat(raw_flat, calib_dir):
+    """
+    Build the empirical fiber profile flat from the daytime lamp exposure.
+
+    Parameters
+    ----------
+    raw_flat : :class:`pathlib.Path`
+        Raw lamp exposure.
+    calib_dir : :class:`pathlib.Path`
+        Directory containing the trace seed and receiving the profile flat.
+    """
     import numpy as np
     from pypeit import flatfield, slittrace
     from pypeit.images import buildimage
@@ -99,33 +151,40 @@ def build_lamp_flat(raw_flat, calib_dir):
     par['process']['mask_cr'] = False
     image = buildimage.buildimage_fromlist(spectrograph, 1, par, [str(raw_flat)])
     slits = slittrace.SlitTraceSet.from_file(calib_dir / SLITS)
-    flat = flatfield.FlatImages(pixelflat_raw=image.image.astype(np.float32),
-                                spat_id=slits.spat_id, PYP_SPEC=INSTRUMENT)
+    flat = flatfield.FlatImages(
+        pixelflat_raw=image.image.astype(np.float32), spat_id=slits.spat_id, PYP_SPEC=INSTRUMENT
+    )
     flat.set_paths(calib_dir, 'A', ['0'], 'DET01')
     flat.to_file(overwrite=True)
 
 
 def main():
+    """
+    Stage the commissioning fixture at the requested output location.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--outputdir', type=Path, default=Path('REDUX_OUT'),
                         help='Same output root as pypeit_test -o (default: REDUX_OUT).')
     parser.add_argument('--raw-source', type=Path, help='Use a local cache of the ESO FITS files.')
     parser.add_argument('--seed-archive', type=Path, help='Use a local copy of reproduction.zip.')
     args = parser.parse_args()
-    if not os.environ.get('PYPEIT_DEV'):
+    dev_root = os.environ.get('PYPEIT_DEV')
+    if dev_root is None or dev_root == '':
         parser.error('Set PYPEIT_DEV to the Development Suite checkout first.')
 
-    raw_dir = Path(os.environ['PYPEIT_DEV']) / 'RAW_DATA' / INSTRUMENT / SETUP
+    raw_dir = Path(dev_root) / 'RAW_DATA' / INSTRUMENT / SETUP
     raw_dir.mkdir(parents=True, exist_ok=True)
     for name, expected_hash in RAW_SHA256.items():
-        source = (ESO_ARCHIVE + name.removesuffix('.fits.fz') if args.raw_source is None
-                  else args.raw_source / name)
+        source = (
+            ESO_ARCHIVE + name.removesuffix('.fits.fz') if args.raw_source is None
+            else args.raw_source / name
+        )
         stage_file(source, raw_dir / name, expected_hash)
 
-    seed_dir = Path(os.environ['PYPEIT_DEV']) / 'CALIBS' / INSTRUMENT / SETUP
+    seed_dir = Path(dev_root) / 'CALIBS' / INSTRUMENT / SETUP
     seed_dir.mkdir(parents=True, exist_ok=True)
     archive = seed_dir / 'reproduction.zip'
-    stage_file(args.seed_archive or SEED_URL, archive, SEED_SHA256)
+    stage_file(SEED_URL if args.seed_archive is None else args.seed_archive, archive, SEED_SHA256)
 
     redux_dir = args.outputdir.resolve() / INSTRUMENT / SETUP
     calib_dir = redux_dir / 'Calibrations'
