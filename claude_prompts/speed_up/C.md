@@ -204,6 +204,11 @@ the old spec1d (B.md QP7, left unfixed in the harness).
 6. Read this doc.  Perform the 6th task under Tasks.
 7. Read this doc.  Perform the 7th task under Tasks.
 8. Read this doc.  Perform the 8th task under Tasks.
+9. Read this doc.  Perform the 9th task under Tasks.
+10. Read this doc.  Perform the 10th task under Tasks.
+11. Read this doc.  Perform the 11th task under Tasks.
+
+12. Read this doc.  Perform the 1st task under PR
 
 ## Tasks
 
@@ -386,7 +391,1178 @@ Be sure to use fonts no smaller than 20pt.
 Make sure each slide has a one sentence summary of its contents.
 Use Opus 5.5. Log your work.
 
+9. **Additional figures for the Report.**  I have read the report and the slides.  
+I would like additional figures to be inluded in the Report to further examine
+some of the changes.  These are: 
+    - A figure showing the degradation of the "830G_L_8100: RMS 0.051 → 0.27 px" solution; ideally like the usual `Arc_1dfit` PNG
+    - A figure showing the "blue-end misidentification on 600ZD MSC01 slit 2".  Also like the usual `Arc_1dfit` PNG
+    - A figure showing the sigma values for several instruments+configurations.  Maybe plot as a function of wavelength; highlight those that were kept by option B but would have been rejected by option A.
+
+After making the figures, add them and a discussion to the Report.
+Do not edit the Slides yet.
+Use Opus 5.5. Log your work.
+
+
+10. **Reject on sigma.** I wish to consider adding a constraint on the sigma values, in particular to reject
+very narrow lines.  In general, we expect no line to be more narrow than FWHM=2 pixels, so sigma should be greater
+than 0.85 pixels.  Read your report on this point and also check whether PypeIt already has a a constraint on sigma
+in the code.  Examining the figure you just made on sigma, I belive the cut used to "hand off" B lines to A will successfully remove bad lines.  That is, we should stick with B and do no hand off for such features.
+Discuss this with me in the "Q&A/Reject on sigma" section below.
+Use Opus 5.5. Log your work.
+
+11. **Implement the Rule.** Read my answers in Q&A/Reject on sigma.  Implement the new
+rule in the code and remove the hand-off to A.
+Add new vet tests for this rule.
+Use Opus 5.5. Log your work.
+
+12. **OOM issues.** When running the devsuite to perform the "Extra tests" step in the PR section below,
+I am encountering OOM issues.  These are described in some detail in the Logs section of the 
+`/home/xavier/bin/claude_prompts/profx_issues.md` file.  Please read that file, examine our 
+modifications to PypeIt for speed-up and suggest a solution to the OOM issues.
+Put your findings, suggestions and questions in the "Q&A/OOM" section below.
+You are welcome to do some isolated testing to help you understand the issues.
+I am not yet convinced that it is a PypeIt issue as I was running other tasks at the same time.
+Use Opus 5.5. Log your work.
+
+## PR
+
+1. **Extra tests.**  Ok, before I issue a PR, I wish to understand how much the current wavelength
+solutions change when we run on the `develop` branch vs. the `speed_up_arcfit` branch.  The primary
+metrics to focus on are:
+    - IDs_Wave_cov(%) :: as provided by the `pypeit_chk_wavecalib` script
+    - The number of lines Nlin used in the final solution
+    - The RMS of the wavelength solution
+    - The measured_FWHM of the arc lines
+
+   To do this, run the full DevSuite on the `develop` branch and the `speed_up_arcfit` branch.
+Then compare the results in a new report named `Speed_Up_Arcfit_DevSuite_Comparison.md` in `PypeIt-development-suite/pypeitdev/speed_up/Reports/`.
+It should cover:
+    - The metrics mentioned above for the `develop` branch and the `speed_up_arcfit` branch
+    - A discussion of the changes in the metrics
+    - A discussion of the changes in the wavelength solutions
+    - A discussion of the changes in the arc line measurements
+    - A discussion of the changes in the arc line fits
+    - A discussion of the changes in the arc line fits
+
+Include figures throuhgout the report.
+Use Opus 5.5. Log your work.
+
+2. **Report me**  Prompt 1 has been executed and you have identified a number of potential problems.
+Please read my answer to Q17 and then proceed.
+Use Opus 5.5. Log your work.
+
+3. **Fixes**  Please read my answer to Q18 which indicates which fixes to make to the
+code and the DevSuite to address the issues you identified in the previous prompts.
+Proceed with those fixes and report back.
+If you have any new questions, ask them in the "Q&A/Fixes" section below.
+Use Opus 5.5. Log your work.
+
+4. **Updating the main Report**
+We are now close to submitting the PR.  However, our reoprt `Speed_Up_Arcfit_Report.md` has fallen
+out of date.  Please update it to reflect the changes since the last update.
+This includes the fact that option B now becomes the default and the hand-off to A is no longer used
+unless demanded by the user.
+I also wish for you to add a summary of the `Speed_Up_Arcfit_DevSuite_Comparison.md` report 
+to the main Report.  It can be rather high level and otherwise include reference/links to 
+the various items in the `Speed_Up_Arcfit_DevSuite_Comparison.md` report.
+If you have any new questions, ask them in the "Q&A" section below.
+Use Opus 5.5. Log your work.
+
+5. **Speed query**
+The executive summary of the report now notes that the speed-up is 8.9% when using option B
+and that most of this is due to the flexure cache.  Why have the changes to arc line fitting
+not resulted in a significant speed-up?
+Please answer this question in the "Q&A/Speed" section below
+and pose any questions of your own if you have any.
+Use Opus 5.5. Log your work.
+
+6. **Docs.** 
+Now that we are ready to issue a PR, please make a final pass on the PypeIt docs to
+ensure they are up to date and correct with the changes related to this PR.
+If you have any new questions, ask them in the "Q&A" section below.
+Use Opus 5.5. Log your work.
+
+7. **Issue PR** Ok, I am going to issue PRs for this speedup, one per repository. 
+Please put drafts for the PRs in the "PR Conversation" section below describing what 
+was done and pointing at the main related reports.  I will then post them with the actual
+PRs on GitHub.
+Use Opus 5.5. Log your work.
+
+
+
+## Revert to CurveFit?
+
+1. It appears that adding code to perform the vectorized line fitting has not resulted in a significant speed-up.
+Nearly all of it was from the flexure cache.  However, by adopting the new method, we did find issues with
+the previous arc fitting that should be addressed.  In particular, we were including spurious saturated
+features and lines with FWHM that were far too narrow.
+I wish to explore whether we can revert to using `curve_fit` for the line fitting, maintain most
+of the speed up we have acheived and address the issues we found with the previous arc fitting.
+Let us discuss this in the "Q&A/Revert?" section below.
+Also, see my answer to Q19 and react accordingly.
+Use Opus 5.5. Log your work.
+
+2. Ok, we will revert.  Please read my answers in the "Q&A/Revert?" section below and 
+then proceed accordingly.
+If any issues aries or you have any questions, ask them in the "Q&A/Revert?" section below.
+Use Opus 5.5. Log your work.
+
+3. Ok, that is better.  An additional changes before we run the tests (and I will answer Q21):
+Make `ARCFIT_MIN_FRAC_MED_WIDTH` and `ARCFIT_MIN_NLINES_MED_WIDTH` and their default values
+into `pypeit.par.pypeitpar.py` as new user parameters.
+Use Opus 5.5. Log your work.
+
+4. I have merged in `origin/develop`.  Please check that the tests are ok.
+I will then answer Q21 and ask you to run the tests.
+Use Opus 5.5. Log your work.
+
+5. Ok, proceed with the testing as per Q21.  Then udpate the Report accordingly.
+If any issues or questions arise, put them in the "Q&A/Revert?" section below.
+Use Opus 5.5. Log your work.
+
+6. I have answered Q22.  Write the script to rebuild the wavelength calibrations from the stored arcs and silts with both codes and then run it and report back.
+Use Opus 5.5. Log your work.
+
+7. Thanks for the summary of the full run.  Can you scrutinize the 4 cases that are "worse" 
+and write a separate brief report on them?  Call it `ypeIt-development-suite/pypeitdev/speed_up/Reports/Speed_Up_Arcfit_DevSuite_Comparison_Worse.md`.  Include figures.
+I wish to understand if any of these are really consequential.
+Also, I have answered Q23.
+Use Opus 5.5. Log your work.
+
+8. Given your Report, let us make these additinal changes to the code:
+   - Set `min_frac_med_width=0.3` for the apf_levy spectrograph for bin2.  Let's just do that by editing its PypeIt test file
+   - Keep the floor out of the archive spectrum in `match_to_arxiv`.  Make that one line change and re-run the echelle spectrographs.  Just re-run the wavelengths, not the full reduction.  Then update the Report(s) accordingly
+Use Opus 5.5. Log your work.
+
+
+## PR Conversation
+
+*Drafts ("PR" item 7, Dec 4).  Branches: PypeIt `speed_up_arcfit` →
+`develop`; dev suite `dev_speed_up_C` → `develop`.  The report links assume
+the dev-suite branch keeps its name; see Q25 before posting.*
+
+### PypeIt
+
+**Title:** Faster spectral flexure; reject sub-resolution arc "lines"
+
+This PR comes from a profiling study of a serial Keck/DEIMOS reduction.  It
+makes two changes to the line detection and fitting, and two
+instrument-specific fixes found while validating them on the full dev suite.
+
+**1. Spectral flexure: measure the archived sky FWHM only once**
+- `flexure.get_archive_spectrum` measured the FWHM of the *same* archived sky
+  spectrum for every slit and science frame.  In a serial DEIMOS 600ZD run
+  that was 170 calls and ~800 s.
+- It is now measured once per sky file and process
+  (`flexure._archive_sky_fwhm`, `functools.lru_cache`).  The results are
+  bit-identical.
+- Estimated saving: **~7.6%** of that reduction.
+
+**2. A median-width floor in `arc.detect_lines`**
+- New behavior: detected lines whose Gaussian σ is less than
+  `min_frac_med_width` (default 0.5) times the median σ of the lines in the
+  same spectrum are rejected.  The cut is skipped for spectra with fewer than
+  `min_nlines_med_width` (5) lines.
+- Arc lines share the instrumental profile.  Much narrower features (hot
+  pixels, cosmic rays, noise spikes) were kept until now whenever
+  `curve_fit` converged on them, and a few entered final wavelength fits.
+- Both settings are new user parameters, `[calibrations][wavelengths]
+  min_frac_med_width` and `min_nlines_med_width`.  They are passed to the
+  line detection of the wavelength calibration and the tilts; 0 disables the
+  cut.
+- The cut is **off** for:
+  - peaks that are not arc lines: slit edges, object profiles and
+    cross-correlation peaks;
+  - the synthetic arc that `full_template`/`reidentify` cross-correlate;
+  - the archived arc that `match_to_arxiv` matches against when it
+    re-identifies failed echelle orders.
+
+**3. `fit_arcspec` hardening.**  Fit windows with non-finite pixels are
+skipped instead of raising.  Fits with non-finite parameters return the −999
+sentinel instead of NaN, which slipped past `flexure.py`'s `== -999` check.
+
+**4. Instrument fixes**
+- **MMT/MMIRS:** the `J_zJ`, `HK_zJ` and `K3000_Kspec` `reid_arxiv` templates
+  held three identical copies of the spectrum.  That gave an exact tie in the
+  `full_template` cross-correlation, and one `J_zJ` slit went from RMS 23 px
+  to 0.11 px once fixed.
+- **Gemini/GNIRS 32/mm SXD:** the order-8 tilts now use `spec_order = 2`.
+  The 4th-order fit could curl by tens of pixels at the blue end.
+
+**What it changes in the results**
+
+Wavelength calibrations were rebuilt from identical stored arcs and slits
+with `develop` and with this branch, over the 141 affected dev-suite setups
+(2 483 slits/orders):
+- 2.3% fewer lines are detected; final-fit lines change by −0.6%.
+- Median RMS goes from 0.147 to 0.145 px.
+- 12 identifications change: about 5 better, 4 worse and 3 mixed.  All are
+  fragile `full_template` slits or undersampled APF orders.
+- None of the "worse" cases changes a reduced data product (details in the
+  "worse" report below).
+- Undersampled data can lose real lines to the floor.  There,
+  `min_frac_med_width = 0.3` restores the develop solutions; it is set in the
+  dev suite's `apf_levy_bin2` test file and described in a new docs section.
+
+**Not breaking** (per `doc/installing.rst`): new parameters and changed
+results only; no datamodel, input-format or script change.
+
+**Testing**
+- `pytest pypeit/tests`: all pass except `test_display.py::test_plugin`, which
+  fails only in a stale editable install.  New tests:
+  - `test_arc.py`: `fit_arcspec` recovery and edge cases; the floor rejects
+    spikes but no arc line; the floor parameters;
+  - `test_flexure.py`: the sky-FWHM cache.
+- Dev suite: the 143 affected setups ran on this branch, and all 211 tests
+  passed.  The vet tests show no failure caused by this PR.
+- Companion dev-suite PR: [link], with the new `vet_tests/test_arcfit.py`.
+
+**Docs:**
+- `doc/releases/3.1.0dev.rst`;
+- `doc/pypeit_par.rst` (the 2 new parameters);
+- `doc/calibrations/wave_calib.rst`, new "Minimum line width" section.
+
+**Reports** (dev suite):
+- [Main report](https://github.com/pypeit/PypeIt-development-suite/blob/dev_speed_up_C/pypeitdev/speed_up/Reports/Speed_Up_Arcfit_Report.md): the changes, speed, the
+  floor, the validation (§5, §5.1, §5.2);
+- [Dev-suite comparison](https://github.com/pypeit/PypeIt-development-suite/blob/dev_speed_up_C/pypeitdev/speed_up/Reports/Speed_Up_Arcfit_DevSuite_Comparison.md):
+  metrics and figures from the first full-suite comparison;
+- ["Worse" cases](https://github.com/pypeit/PypeIt-development-suite/blob/dev_speed_up_C/pypeitdev/speed_up/Reports/Speed_Up_Arcfit_DevSuite_Comparison_Worse.md): the four
+  identifications that got worse, and why none is consequential.
+
+**Follow-ups, not in this PR:**
+- an RMS/monotonicity safeguard for multislit `full_template` (report §7);
+- a 2D saturation/bleed mask for arcs
+  ([issue draft](https://github.com/pypeit/PypeIt-development-suite/blob/dev_speed_up_C/pypeitdev/speed_up/Reports/Issue_arc_saturation_bleed.md));
+- rejecting wavelength fits with as many lines as free parameters (the
+  "worse" report, §3);
+- `redo_echelle_orders` writes QA even when QA is off.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+### PypeIt-development-suite
+
+**Title:** Dev-suite support and reports for the arc-line speed-up (PypeIt PR [link])
+
+Companion to PypeIt PR [link], and to be merged with it, because
+`vet_tests/test_arcfit.py` reads the new `min_frac_med_width` parameter.
+
+**Tests**
+- **New `vet_tests/test_arcfit.py`:**
+  - no line in a final wavelength fit is far below the median-width floor
+    (read from each reduction's `.par` file);
+  - Keck/DEIMOS `830G_L_8100` keeps RMS < 0.1 px and no duplicate
+    identification.  Sub-resolution spikes degraded this setup when they
+    were let through.
+- **`unit_tests/test_maskdesign_matching.py::test_add_missing_slits`** finds
+  the traces to remove and recover by their position, not their index.  The
+  index of a given edge depends on how many spurious edges are detected.
+- **`pypeit_files/apf_levy_bin2.pypeit`:** `min_frac_med_width = 0.3`.
+  The APF ThAr lines are undersampled (FWHM ≈ 1.5 px), and at 0.5 the floor
+  removed real lines, worsening two 1D order fits.
+
+**Reports and scripts** (`pypeitdev/speed_up/`)
+- `Reports/`:
+  - [`Speed_Up_Arcfit_Report.md`](https://github.com/pypeit/PypeIt-development-suite/blob/dev_speed_up_C/pypeitdev/speed_up/Reports/Speed_Up_Arcfit_Report.md), the main
+    report;
+  - [`Speed_Up_Arcfit_DevSuite_Comparison.md`](https://github.com/pypeit/PypeIt-development-suite/blob/dev_speed_up_C/pypeitdev/speed_up/Reports/Speed_Up_Arcfit_DevSuite_Comparison.md);
+  - [`Speed_Up_Arcfit_DevSuite_Comparison_Worse.md`](https://github.com/pypeit/PypeIt-development-suite/blob/dev_speed_up_C/pypeitdev/speed_up/Reports/Speed_Up_Arcfit_DevSuite_Comparison_Worse.md);
+  - [`Issue_arc_saturation_bleed.md`](https://github.com/pypeit/PypeIt-development-suite/blob/dev_speed_up_C/pypeitdev/speed_up/Reports/Issue_arc_saturation_bleed.md),
+    an issue draft;
+  - their figures.
+- `scripts/arcfit/`: everything needed to reproduce the reports.  This
+  includes the wavelength-calibration-only rebuild
+  (`arcfit_wavecal_rebuild.{py,sh}`), which re-runs only `WaveCalib` from
+  a reduction's stored arcs and slits with any PypeIt on `PYTHONPATH`.  It
+  is useful for A/B tests of wavelength-calibration changes (~17 min for the
+  141 setups).  The scripts of the vectorized-fit study, which was evaluated
+  and not adopted (report Appendix D), are kept for the record.
+- `claude_prompts/speed_up/C.md`: the work log and Q&A of this study.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
 ## Q&A
+
+### PR
+
+**Q25 — Two dev-suite items to fix before posting the PRs ("PR" item 7).**
+1. **`vet_tests/test_wavelengths.py::test_gmos` tolerance is stale.**  Its
+   GS_HAM_R150_869 RMS limit was raised from 0.25 to 0.30 px, with a comment
+   blaming "the fast arc-line fit (PR C)".  That fit is not in the PR.  Under
+   the shipped code the RMS is **0.194 px** (develop: 0.234 px; `revertR` and
+   `wcal_R`).  Recommendation: restore 0.25 and drop the comment; the draft
+   above does not mention it.
+2. **15 report figures are not in git.**  The dev suite's `.gitignore` has
+   `*.png`; the earlier figures were added with `git add -f`.  Missing
+   (2.2 MB):
+   - `figures/arcfit/worse_{apf,gmos,osiris,uves}.png`;
+   - `figures/pr_compare_bxa/{dlambda,fwhm,nlin_cov,rms,rms_vs_dlambda,tcent}.png`;
+   - `figures/q17/q17_{gnirs_fwhm,gnirs_tilts,ldss3,maskdesign,mmirs}.png`.
+
+   Without them the linked reports show broken images.  Recommendation:
+   `git add -f pypeitdev/speed_up/Reports/figures/{arcfit/worse_*,pr_compare_bxa/*,q17/*}.png`.
+
+Also: the PypeIt draft has `[link]` placeholders for the cross-references
+between the two PRs.
+
+>A. I have done these
+
+### Docs
+
+**Status after "PR" item 6 (Dec 4): final docs pass.**  No questions.
+Checked against `speed_up_arcfit` c8e3e1361 (diff from develop acdf11f82):
+- **New user doc:** `doc/calibrations/wave_calib.rst`, "Items to Modify" →
+  new section "Minimum line width" (label `wvcalib-min-width`).  It explains
+  the floor, the two parameters, and when to lower it (undersampled lines,
+  FWHM ≲ 2 binned px, e.g. `min_frac_med_width = 0.3`).  Previously no user
+  page mentioned the floor.
+- **Release notes** (`doc/releases/3.1.0dev.rst`):
+  - new "Documentation Updates" entry for that section;
+  - the Functionality bullet now links to it;
+  - corrected "nearly all outside the final wavelength fits" to "most of them
+    outside": 681 of the 5 163 removed lines were in final fits (report §3).
+  - No breaking change by the `doc/installing.rst` definition: new
+    parameters and changed results only; no datamodel, input-format or
+    script change.  "Breaking Changes" stays a placeholder.
+- **Parameter tables:** `doc/scripts/build_par_rst.py` re-run;
+  `doc/pypeit_par.rst` unchanged (already current, incl. both new
+  parameters).
+- **Docstrings** of every changed function (`arc.detect_lines`,
+  `fit_arcspec`, `flexure._archive_sky_fwhm`/`get_archive_spectrum`,
+  `wvutils.med_width_kwargs`/`arc_lines_from_spec`/`get_xcorr_arc`,
+  `autoid.match_to_arxiv` etc., `tracewave.tilts_find_lines`) match the
+  code; no leftover reference to the vectorized fit (`fast_line_fit`,
+  `ARCFIT_*`, `arcfit_options`) anywhere in the code or `doc/`.
+- **Instrument pages:** `spectrographs/mmt_mmirs.rst` and
+  `gemini_gnirs.rst` do not describe the templates' copies or the tilt
+  order; nothing to change.
+- **Build:** `make htmlonly` with `-aE` (all API pages re-read): 0 warnings
+  in `sphinx_warnings.out`; both new cross-references resolve.
+- Left as is: `WavelengthSolutionPar.validate` raises `ValueError`, the
+  convention of `pypeitpar.py` (60 uses).  Uncommitted: `wave_calib.rst`,
+  `3.1.0dev.rst`.
+
+### Revert?
+
+**Can we go back to `curve_fit`, keep most of the speed-up, and keep the
+fixes? (answer to "Revert to CurveFit?" item 1, Nov 24).**  Short answer:
+**yes for the speed and for the narrow features; the saturated plateau edges
+have no clean `curve_fit`-side cut, so a revert would keep them as develop
+does.**  Measured with `scripts/arcfit/arcfit_revert_survey.py`,
+`arcfit_revert_summary.py`, `arcfit_revert_jump.py` and
+`arcfit_revert_resid.py` on the 370 arc spectra of the legacy dev-suite
+WaveCalib files (pipeline fwhm per slit, as in Task 10).
+
+**1. Speed: a revert keeps ~85% of the saving.**  The cache removes the
+repeated sky-FWHM measurement whichever fitter runs (Q&A "Speed", point 3).
+Without that measurement, legacy line fitting in the DEIMOS 600ZD run is
+~180 s of `detect_lines` (wavecalib, tilts, flexure, cross-correlation)
+against ~75 s under B + cache.  Estimated serial DEIMOS: legacy fit + cache
+≈ 10 420 − 801 + ~5 ≈ **9 625 s (−7.6%)**, against 9 495 s (−8.9%) for
+B + cache.  The ~130 s difference (1.4% of the run) is comparable to the
+run-to-run noise (A + cache measured 9 462 s, *faster* than B + cache).  In
+isolation `detect_lines` on all 370 spectra takes 36.9 s with `curve_fit`
+and 5.9 s with B (6×), but that is 0.4–1.4% of a reduction.
+
+**2. Narrow features: the σ floor works on `curve_fit` output too.**  The
+floor (`σ > 0.5 × median σ`) is a cut in `detect_lines`, independent of the
+fitter.  Line lists, all 370 spectra:
+
+| variant | lines accepted |
+|---|---:|
+| legacy `curve_fit` (L) | 33 368 |
+| legacy `curve_fit` + floor (LF) | 33 027 |
+| option B (PR default, includes the floor) | 32 987 |
+
+- LF and B share 32 981 lines; their centroids agree to 2.7e-7 px median,
+  1.7e-4 px at the 99th percentile.
+- **46 lines are in LF but not B.  They are exactly the saturated plateau
+  edges of report §5.1** (45 with raw peak > 30 000 counts; 45 in DEIMOS 600ZD_M_6500, 1 in 1200G_M_5500).
+- 6 lines are in B but not LF.
+- **None of these 52 lines is used in any final wavelength fit.**
+
+So `curve_fit` + floor reproduces B's line lists except for the plateau
+edges.  The negative-σ lines of report §4 are not an issue for a revert:
+`curve_fit` + the existing `twid > 0` cut reject them as develop does, and
+most are spikes the floor would remove anyway.
+
+**3. Saturated plateau edges: no clean cut found.**  B drops them only
+because its Gauss–Newton polish does not converge on a step or flat top; it
+is a side effect, not a designed cut.  With `curve_fit` they converge to a
+plausible σ, so they need an explicit test.  I tried three shape measures on
+the `curve_fit` window.  Each catches the 46 only by also removing real
+lines:
+
+| cut (applied to LF) | of the 46 removed | lines used in final fits removed | B-accepted lines removed |
+|---|---:|---:|---:|
+| flat top: 3rd-highest / max > 0.98 | 38 | 4 314 | 5 943 |
+| vertical edge: max adjacent-pixel jump > 2.5 × that of a Gaussian of the pipeline fwhm | 46 | 954 | 2 145 |
+| poor fit: RMS residual / amplitude > 0.15 | 46 | 157 | 1 355 |
+| raw > 30 000 and residual > 0.15 | 45 | 141 | 369 |
+| raw > 30 000, flat top > 0.995 and jump > 0.8 | 33 | 35 | 107 |
+
+Wide-slit DEIMOS arc lines are themselves flat-topped (fwhm 7–11 px), and
+bright blends fit a single Gaussian poorly, so these windows look like the
+plateau edges.  The plateaus sit at ~39 900 counts, below `nonlinear_counts`,
+because they are charge bleeding from line cores that reach 79 503 counts
+(report §5.1), so the existing `nonlinear_counts` cut does not catch them
+either.  The principled fix is upstream: mask spectral pixels whose 2D arc
+values reach saturation and grow that mask along the bleed direction before
+extracting the arc spectrum.  That is a separate change with its own
+validation.
+
+Keeping them costs little: none of the 46 is used in a final fit, and
+develop keeps them.  Removing them (B) is also what flipped several
+DEIMOS 600ZD `full_template` identifications (report §4, §6), which is why
+Bxa restored them in the synthetic arcs.
+
+**4. What a revert ("R") would look like.**
+- `fit_arcspec` returns to develop's per-line `curve_fit` loop, keeping the
+  hardening: windows with non-finite pixels are skipped, and non-finite
+  results become −999 rather than NaN (report §2.4).
+- Keep the σ floor in `detect_lines`, on by default for arc lines, i.e.
+  wavecalib and tilts.  Non-arc callers keep `min_frac_med_width=0`, and so
+  does `get_xcorr_arc`: its synthetic arcs then match develop's exactly, the
+  role Bxa plays now.
+- Keep the archive-sky FWHM cache in `flexure.py`.  It carries the speed-up.
+- Keep the Q18 fixes (MMIRS templates, GNIRS order-8 tilts) and the
+  `fit_arcspec`/`detect_lines` tests that do not depend on the vectorized
+  path.
+- Remove: the vectorized cascade (~600 added lines in `core/arc.py`), its tests,
+  `USE_VECTORIZED_ARCFIT`, `ARCFIT_MATCH_CURVEFIT`, `arcfit_options`, the GN
+  and rescue constants, `[calibrations][wavelengths] fast_line_fit`, and the
+  `arcfit_options` wrappers in `wavecalib.py`, `wavetilts.py` and
+  `get_xcorr_arc`.
+- **Net:** ~1 000 fewer lines of code and tests, one fitting path, no new
+  user parameter.  The line lists differ from develop only by the floor
+  (341 lines over 370 spectra in 13 DEIMOS setups, 6 of them in final fits;
+  Task 10 counted 325 with its slightly different cuts).
+  They differ from the current PR (B) by the 52 lines above.
+- **Cost:** ~1.4% of a serial DEIMOS run, and a new round of validation.
+  The reductions will not be bit-identical to either the PR run or develop.
+  Because the line lists are closer to develop than B's are, I expect the
+  600ZD identification flips of §14 to go back to develop's behaviour.
+
+**5. Q19 (a) is done** (report §0 and the §9 caveat now give the order-
+dependent attribution and the 0.5% / 8.2% figures).  (b) is deferred and
+noted in §0.
+
+**Q20 — Revert?**
+- (a) Go with R as described in point 4 (`curve_fit` + floor + cache; drop
+  the vectorized fit and `fast_line_fit`)?  Or keep the vectorized fit (B)
+  for its extra ~1.4%?
+- (b) Saturated plateau edges under R: keep them, as develop does, and open a
+  follow-up issue for 2D saturation/bleed masking?  Or adopt one of the
+  imperfect cuts in point 3?
+- (c) Validation of R: re-run the dev-suite setups whose line lists differ
+  from develop (the 13 DEIMOS setups with floor-removed lines),
+  the Q18 setups (MMIRS, GNIRS 32_SB_SXD) and the vet tests?  Or the
+  full dev suite again (~3 days)?
+- (d) The report and slide deck describe the vectorized fit at length.
+  Under R, should I rewrite the report around "floor + cache, vectorized fit
+  evaluated and not adopted" and keep the method sections as an appendix?
+
+My defaults: (a) R; (b) keep them and open an issue; (c) targeted re-run
+plus vet tests; (d) yes, rewrite with the method sections moved to an
+appendix.
+
+>A. (a) R; (b) keep them and draft an Issue that I can post on GitHub; (c) Just run the dev-suite setups whose line lists differ for now; (d) Yes, re-write the report and move the vectorized fit to the Appendix.
+
+**Status after "Revert to CurveFit?" item 2 (Nov 24).**
+- (a) R is implemented in the PypeIt working tree (uncommitted):
+  - `fit_arcspec` is develop's loop plus the hardening;
+  - the floor is unconditional (default 0.5);
+  - `get_xcorr_arc` uses `min_frac_med_width=0`;
+  - `fast_line_fit`, `arcfit_options`, the module switches and the
+    vectorized code are gone;
+  - `wavecalib.py`, `wavetilts.py`, `pypeitpar.py` and `doc/pypeit_par.rst`
+    are back to develop;
+  - `arc.py` is +53/−10 lines against develop.
+  - `pytest pypeit/tests`: 924 passed.
+- (b) Issue draft: `pypeitdev/speed_up/Reports/Issue_arc_saturation_bleed.md`.
+- (c) The 13 DEIMOS setups are running in `REDUX_OUT_PR/revertR` (worktree
+  `worktrees/revert`, ~10 h; DEIMOS and arcfit vet tests at the end).
+- (d) The report is rewritten (§0–§8 for R; the vectorized study is
+  Appendix D).  §5 waits for the run.
+
+**Q21 — Which setups to run? My "13 DEIMOS setups" in Q20 was too narrow.**
+That count came from the October sample, which has only Kast blue/red,
+DEIMOS and LRIS blue (370 spectra).  I have now re-run the floor check on
+every WaveCalib file of the full develop dev-suite run
+(`arcfit_revert_floor_suite.py`, `REDUX_OUT_PR/revert_floor_suite.txt`):
+- 321 files, 3 021 slits/orders, 254 101 lines;
+- the floor removes 5 163 lines (2.0%), 681 of them in final fits;
+- **143 of 249 setups have a different line list**, 76 of them with
+  final-fit lines removed.
+- The largest effects are on echelle data: HIRES (up to 497 lines per
+  setup), APF, UVES, FIRE, SINFONI.  GMOS, KCWI, MOSFIRE, X-shooter,
+  Binospec and LDSS3 are also affected.
+
+Under R, the setups the floor does not touch should reproduce develop
+exactly: same fit, same lines, and the cache is bit-identical.  The vectorized
+run's comparison (companion report) is not a substitute for the others: it
+also contains the vectorized fit's own effects, e.g. ~1 050 gained lines.
+Estimated serial times, from the Bxa run's `perf.csv`:
+
+| option | setups | time |
+|---|---:|---:|
+| (a) the other 130 setups with any line removed, then vet tests on a tree merging these runs with develop's outputs for the untouched setups | 130 (+13 running) | ~33 h after the DEIMOS run |
+| (b) only the 74 non-DEIMOS setups whose final-fit lines change | 74 (+13) | ~24 h |
+| (c) the full suite again (repeats DEIMOS) | 248 | ~52 h |
+| (d) stop at the 13 DEIMOS setups | 13 | — |
+
+My default: (a).  It is what "the setups whose line lists differ" means
+suite-wide, and it costs ~9 h less than (c).  I will not start anything
+beyond the DEIMOS run until you answer.
+
+>A. Yes, let us do (a).  All those that had a line modification.
+
+**Status after "Revert to CurveFit?" item 3 (Nov 24).**
+- The DEIMOS run was stopped after 17 min, since the code was changing.
+  Nothing runs now.
+- `ARCFIT_MIN_FRAC_MED_WIDTH`/`ARCFIT_MIN_NLINES_MED_WIDTH` are now
+  `[calibrations][wavelengths] min_frac_med_width` (0.5, validated ≥ 0) and
+  `min_nlines_med_width` (5, ≥ 1).
+- The module constants are gone; `detect_lines` and `arc_lines_from_spec`
+  default to 0.5/5.
+- The values are passed explicitly: `wvutils.med_width_kwargs(par)` feeds
+  them through `autoid` (`reidentify`, `match_to_arxiv`, `map_fwhm`,
+  `measure_fwhm`, `full_template`, `echelle_wvcalib`, `ArchiveReid`,
+  `HolyGrail`), `BuildWaveCalib`, `tracewave.tilts_find_lines` (from
+  `BuildWaveTilts.wavepar`) and `pypeit_identify`.
+- **Not covered by the parameters:** spectral flexure's FWHM measurements
+  (`measure_fwhm` of the archived and object sky).  They use the
+  `detect_lines` default (0.5/5), because `FlexurePar` has no line-detection
+  settings.  I can add the two parameters to `FlexurePar` too if you want
+  them there.
+- The `revert` worktree is refreshed and ready for whatever Q21 decides.
+
+Q21 is still open.
+
+>A. I have now answered it above.
+
+**Status after "Revert to CurveFit?" item 4 (Nov 24).**  The merge of
+`origin/develop` (3c861ba2a, the current remote head) is fine.
+- `pytest pypeit/tests`: **1 114 passed, 1 failed**.  The failure,
+  `test_display.py::test_plugin` ("Missing plugins: ['QLView']"), is the
+  `pypeit14b` environment, not the code.  Develop registers a new `QLView`
+  ginga plugin in `pyproject.toml`, and the editable install's
+  `pypeit.egg-info` predates it.  `pip install -e .` in the checkout refreshes
+  it; I did not change the environment.
+- Develop has since reverted the `test_wvcalib.py` mock that needed
+  `**kwargs` (`8b26e1804`), so that fix is no longer needed.
+- Two doc fixes from the merge (uncommitted):
+  - Develop released 2.1.0dev as 3.0.0, and git's rename detection put the
+    PR's release notes into `3.0.0.rst`.  I moved them into `3.1.0dev.rst`
+    (replacing the placeholders of the four sections) and restored
+    `3.0.0.rst` to develop's version.
+  - `doc/pypeit_par.rst` was stale after the merge.  Regenerating it changes
+    only column widths.
+  - `make htmlonly` builds, with no warnings from these files.
+- `vet_tests/test_arcfit.py` passes on `REDUX_OUT_C/Bfloor` with the merged
+  code (2 passed).
+- The dev-suite run should now use the main checkout (HEAD `38dd4614a` + the
+  doc fixes), not the `revert` worktree, which is on older develop.
+
+Your Q21 answer is noted: run all 143 setups that had a line modification
+(~42.7 h serial).  I will start it when you ask.
+
+**Status after "Revert to CurveFit?" item 5 started (Nov 24, 13:41).**
+- The Q21 run is going: systemd unit `arcfit-revertR-suite`, script
+  `pypeitdev/speed_up/scripts/arcfit/arcfit_revert_suite.sh`, output
+  `REDUX_OUT_PR/revertR`.
+  - It runs `reduce afterburn ql` on the 141 regular setups.
+  - The other two of the 143 (`QL_CALIB/keck_{mosfire,nires}_A`) are
+    QuickLook products of `keck_mosfire/{J_multi,Y_long}` and
+    `keck_nires/ABpat_wstandard`, so the `ql` type covers them.
+- Code: the `revert` worktree, now checked out (detached) at
+  `speed_up_arcfit` 38dd4614a, so edits in the main checkout cannot change
+  the run.  The uncommitted main-checkout changes are docs only.
+- Afterwards it builds `REDUX_OUT_PR/revertR_merged` (develop's outputs for
+  the untouched setups) and runs the vet tests and `test_maskdesign_matching`.
+- **Caveat for the comparison.**  The develop baseline (`REDUX_OUT_PR/develop`)
+  is develop 90c41e1a9.  The run includes develop up to 3c861ba2a, which adds
+  the QuickLook viewer, sensfunc changes, variable-width `moment1d` and others
+  (34 non-test files).  None touches the wavelength calibration, so the arc
+  comparison is clean, but extraction or flux differences in the re-run
+  setups may come from develop, not from the PR.  The report will say so.
+
+**Status after "Revert to CurveFit?" item 5 (Nov 26).**  The Q21 run is
+done and report §5 (and the §0 "Validation" bullet) are written.
+- Reductions: **211/211 tests passed** (141 setups + the namesake
+  `lbt_mods2r/red_grating_longslit`, which `-s` also matched; unused).
+- Vet tests on the merged tree: 105 passed, 9 failed.  None is caused by R:
+  - `test_specutils.py` (4): pre-existing, as in the develop and Q18 runs;
+  - `test_show_2dspec`: ginga does not start headless (as in Q18);
+  - 4 tests (`gnirs_orders`, `fire_orders`, `spat_flexure_science`,
+    `redoslits_kastr`) could not read develop-90c41e1a9 outputs of setups
+    that were not re-run, because develop has since bumped `Spec2DObj` and
+    `FlatImages`.  I re-ran those five setups (20 min,
+    `REDUX_OUT_PR/revertR_extra`): **all 4 pass**.
+  - `test_keck_hires`, which failed under the vectorized fit, passes.
+- Speed: 43.7 h for the tests that also ran one at a time under B + cache
+  (42.7 h), i.e. +2%, as expected.
+- Wavelength calibrations against develop, 2 502 slits/orders:
+  - median RMS 0.149 → 0.146 px;
+  - 102 solutions move by > 0.5 px;
+  - 29 identification changes: about 14 better under R (including two
+    broken develop solutions fixed: DEIMOS 600ZD MSC02 slit 20, RMS
+    21 → 0.37 px; GMOS GN_E2V slit 19, 1.08 → 0.36 px), 8 worse (worst:
+    OSIRIS R1000RMOS slit 6, 0.53 → 2.10 px; `apf_levy/bin2` order 41,
+    0.05 → 0.21 px; `arc_tspec`, 0.09 → 0.46 px), 7 mixed.
+
+**Q22 — The develop baseline is confounded by a develop change.**  The
+develop run (90c41e1a9) passed the user's `sigdetect`/`fwhm` to
+`autoid.map_fwhm` (#2228); develop reverted that in 8b26e1804 (#2241), so
+our merged code measures the FWHM map with the defaults (`sigdetect = 10`,
+`fwhm = 5`).  The measured FWHM differs by > 10% on 11% of the slits, and
+recomputing it from the stored X-Shooter `VIS_1x1` arc shows that the
+revert, not the floor, causes nearly all of the change there (report §5).
+So the line-list and identification differences above combine the floor
+with develop's revert.  Options:
+- (a) Re-run current develop (3c861ba2a) on the same 141 setups, ~44 h, and
+  compare R against it.  This is the clean attribution, with no new code.
+- (b) Rebuild only the wavelength calibrations from the stored arcs and slits
+  with both codes (new driver script; a few hours).  Isolates the wavecal
+  effect, not the tilts or extraction.
+- (c) Accept as is: the validation (all tests pass) stands, and §5 reports
+  the line-level differences as an upper bound on the floor's effect.
+
+My recommendation: (a).  The machine is free, it reuses the existing
+tooling, and it also gives a develop baseline at the PR's merge base for the
+PR description.
+
+>A. I have updated `develop` on this machine and also merged it into this branch.
+Let's just rebuild the wavelength calibrations from the stored arcs and silts with both codes,
+ie. focus on wavecal effects.
+
+**Status after "Revert to CurveFit?" item 6 (Dec 4).**  Done; report §5.1
+(and the §0 "Validation" bullet) updated.
+- New `scripts/arcfit/arcfit_wavecal_rebuild.{py,sh}`.  They reload the arc
+  image and slits stored by the Q21 run and rebuild only the WaveCalib, with
+  current develop (acdf11f82, `worktrees/wc_develop`) and with R
+  (4818f1836, `worktrees/wc_R`).  167 calibrations in 141 setups, ~17 min
+  per code, none failed.
+- Check: the R rebuild reproduces the stored Q21 WaveCalib files exactly,
+  except Binospec IFU (58 slits).  For that spectrograph, the fiber-flat step
+  re-saves the slits after the wavelength calibration, so the stored Slits
+  file is not the one the original WaveCalib used.  Both codes still get the
+  same input there.
+- **Develop vs R, on identical inputs:**
+  - 12 identification changes out of 2 483 slits/orders: ~5 better under R,
+    4 worse, 3 mixed.  The worst are `apf_levy/bin2` order 41 (0.05 → 0.21 px)
+    and GMOS `GS_HAM_B480_550` slit 0 (coverage 90 → 49%).
+  - UVES `860` order 11 is lost under R.
+  - Median RMS 0.147 → 0.145 px; lines detected −2.3%; wavelength calibration
+    +1.5% in time.
+  - FWHM changes by more than 10% on only 1.5% of slits.
+- **20 of the 29 flips of item 5 were develop's revert of #2228,** not R.
+  They include the "fixed" DEIMOS 600ZD MSC02 slit 20 and 900ZD slit 9:
+  current develop already gets these right.  Report §5 now says so in §5.1.
+
+**Q23 — A pre-existing QA bug in echelle wavelength calibration.**
+`BuildWaveCalib.redo_echelle_orders` (`pypeit/wavecalib.py`, the
+`autoid.arc_fit_qa(final_fit, ...)` call) writes its QA plot even when QA is
+off (`skip_QA=True`).  It writes to `PNGs/` in the current directory, and
+fails with `FileNotFoundError` if that directory does not exist.  The
+pipeline never hits this, because it always writes QA, but any caller with
+QA off does.  The rebuild hit it on 22 echelle calibrations; the driver now
+works around it.  Options:
+- (a) Fix it in this PR: pass `skip_QA` into `redo_echelle_orders` and guard
+  the call, about 3 lines plus a release-note entry.
+- (b) Leave it for a separate bug-fix PR from `release`.
+- (c) Ignore it.
+
+My recommendation: (b).  It is unrelated to the arc fitting, and a bug fix
+belongs on `release`.
+
+>A. Agreed, we will leave it for later
+
+**Status after "Revert to CurveFit?" item 7 (Dec 4).**  The brief report is
+`Reports/Speed_Up_Arcfit_DevSuite_Comparison_Worse.md` (4 figures,
+`figures/arcfit/worse_*.png`).  Q23 noted: the QA bug is left for later.
+**None of the four "worse" cases changes a reduced data product because of R:**
+- `apf_levy/bin2` orders 114 and 81: R's 1D fits are off at the blue end by
+  up to 11–14 px.  The 2D echelle fit, which the reduction uses, is the same
+  to 0.016 px in every order.  But the floor did remove 4 *real* ThAr lines
+  here, because the data are undersampled (FWHM 1.5 px).
+- OSIRIS slit 315: the arc is smeared.  Develop, R and the old develop give
+  three different wrong solutions (sky cross-correlation ≈ 0 for all of
+  them, against 0.4–0.5 for the neighbors).  The slit is `BADSKYSUB` in every
+  run, so nothing is extracted.
+- GMOS `GS_HAM_B480_550` slit 44: an edge sliver with no arc lines.  Develop
+  (6 hot pixels/chip-gap edges) and R (5, exact fit) both report a junk
+  solution, and a junk object is extracted under both.  The old develop
+  correctly failed it.  This is independent of the PR.
+
+The one consequential case is outside the four: UVES `860` order 81 is
+masked under R, so it is not extracted (Q24).
+
+**Q24 — UVES `860` order 81 is lost under R.**  Both codes fail it on the
+first pass.
+- In `redo_echelle_orders`, `match_to_arxiv` finds 6 lines under develop
+  (barely enough; the refit is then wrong by up to 165 px in 1D).  Under R it
+  finds 0, so the order is masked.
+- The 2D fits agree to 0.18 px there, so the wavelength scale exists under
+  R; only the 1D refit fails.
+- The floor removes nothing from the order's own arc.  But `match_to_arxiv`
+  also applies it to the archive spectrum, which is a clean template, like
+  the synthetic cross-correlation arc we already exempted.
+
+Options:
+- (a) Exempt the archive spectrum in `match_to_arxiv` from the floor
+  (one line), then re-run the echelle setups' wavelength rebuild to check
+  that order 81 comes back and nothing else changes (~20 min).
+- (b) Make `redo_echelle_orders` keep an order the 2D fit covers when the
+  refit fails.  That is a behavior change for develop too, so a separate PR.
+- (c) Accept the loss.
+
+My recommendation: (a), because it is consistent with the existing exemption
+for the synthetic arc.  Whether it actually recovers order 81 still needs the
+test.
+
+**Status after "Revert to CurveFit?" item 8 (Dec 4).**  Both changes made
+(report §5.2; "worse" report updated):
+- PypeIt (`speed_up_arcfit`, uncommitted): `autoid.match_to_arxiv` detects
+  the archived arc's lines with `min_frac_med_width=0.` (comment and
+  docstring); release note (Under-the-hood) extended.  `pytest pypeit/tests`:
+  1 120 passed, 1 failed (`test_plugin`, the environment).
+- Dev suite: `pypeit_files/apf_levy_bin2.pypeit` sets
+  `[calibrations][wavelengths] min_frac_med_width = 0.3`.
+- Echelle re-run (wavelengths only; 50 setups, 52 calibrations, 1 386
+  orders; ~11 min; none failed):
+  - R → R2 changes exactly one order: **UVES `860` order 81 is fit again**
+    (35 lines, RMS 0.71 px) and so is extracted again.  Its 1D fit is junk
+    (it turns over), as develop's was (off by 165 px); the 2D fit, which the
+    reduction uses, agrees with develop's to 0.09 px there.  The extra lines
+    improve the setup's 2D fit in the reddest orders, which are poorly
+    constrained under every code (pre-existing).
+  - APF bin2 at 0.3: orders 114 and 81 are back to develop's solution; the
+    floor removes 110 detections instead of 279; no order's RMS is worse than
+    develop's by more than 0.02 px.
+- Note: only the test file has 0.3.  APF users still get 0.5 unless
+  `apf_levy` gets that default in its spectrograph class (a one-line change
+  in `default_pypeit_par`), if you want it.
+
+
+### Speed
+
+**Why the arc-line fitting change gives only ~9% (answer to "PR" task 5,
+Nov 18).**  Numbers are from the serial DEIMOS 600ZD_M_6500 cProfiles of
+Oct 26 (`Reports/keck_deimos_600zd_m_6500_C_{legacy,B,B_cache,A_cache}.prof`),
+attributed by caller with `pstats`.
+
+**1. The line fit was only ~8% of the run, so no fit could save more.**
+Legacy spent 851 s in `fit_arcspec` (all callers) out of 10 420 s, i.e. 8.2%.
+B cuts that to 44 s, a 19× faster fit that recovers 807 of the 851 s (95% of
+the maximum).  Even a free fit would leave ~9 570 s.
+
+**2. Most of those 851 s were not arc lines at all.**  `detect_lines` time by
+caller, legacy:
+
+| caller | calls | cum (s) |
+|---|---:|---:|
+| `autoid.measure_fwhm`, from spectral flexure's `get_archive_spectrum` (the Paranal **sky** spectrum, re-measured per slit) | 170 | **801** |
+| `autoid.map_fwhm` (wavecalib) | 860 | 62 |
+| `flexure.spec_flex_shift` | 340 | 34 |
+| `wvutils.get_xcorr_arc` | 516 | 34 |
+| `wvutils.arc_lines_from_spec` | 516 | 27 |
+| `wvutils.xcorr_shift` | 258 | 13 |
+| `tracewave.tilts_find_lines` (tilts) | 92 | 9 |
+
+The "840 s `fit_gauss`" hotspot of the June profile was ~80% one repeated
+sky-spectrum measurement.  The arc-line fitting proper (wavecalib + tilts)
+was only ~150 s, about 1.5% of the run.
+
+**3. The fit change and the cache attack the same ~800 s, so the credit
+depends on the order.**  Legacy → B alone: 10 420 → 9 554 s (−866 s, −8.3%);
+the cache then adds only −59 s (B + cache 9 495 s).  Legacy → A alone: −326 s;
+the cache then adds −632 s.  The report's "the largest saving came from the
+cache" reads the A path; on the B path, which is now the default, the line
+fit delivers almost all of it.  Either way, once one of the two is in, the
+other adds little, and the total is capped by point 1.
+
+**4. Where the 9 495 s go now (B + cache).**  Line fitting (`fit_arcspec`)
+is 44 s, 0.5%.  The run is dominated by B-spline fitting and filtering:
+
+| step | cum (s) | dominated by |
+|---|---:|---|
+| flat field (`get_flats`) | 2 395 | `flatfield.fit` 1 902; illumination profile `gaussian_filter1d` ~760 |
+| extraction (`extract_exposure`) | 1 782 | `skysub.local_skysub_extract` 1 536 (B-spline) |
+| tilts (`wavetilts.run`) | 1 727 | `trace_tilts` 730 (88 642 `robust_fit` calls, 452 s), 2D `fit_tilts` 585 |
+| object finding + global sky (`findobj_on_exposure`) | 1 332 | `global_skysub` 980 |
+| image processing (`buildimage_fromlist`) | 1 069 | |
+| wavelength calibration (`build_wv_calib`) | 694 | `full_template` 401, of which `differential_evolution` in `xcorr_shift_stretch` 354; `map_fwhm` 132 (31 in `detect_lines`) |
+
+`iterative_bspline_fit` (2 438 calls) is 1 599 s and
+`bspline._assemble_normal_equations` alone 592 s self-time.  Those, not
+the line fits, are where further speed lies.
+
+**In short:** the arc-line fit is now ~19× faster and essentially free (0.5%
+of the run), but it never was a large part of a DEIMOS reduction.  Its
+apparent size came from flexure re-measuring the same sky spectrum 170 times,
+which either B or the cache removes.
+
+**Q19 — Two follow-ups.**
+- (a) §0 of `Speed_Up_Arcfit_Report.md` still says the cache was "the
+  largest single saving" (A-path accounting).  May I reword it as in point 3
+  above (B alone −8.3%; fit and cache overlap; line fitting now 0.5% of the
+  run)?
+- (b) Should the next speed-up workstream target the items in point 4
+  (B-spline normal equations, `robust_fit` in tilt tracing, the
+  `differential_evolution` in `full_template`)?  This would be a separate
+  PR, after this one.
+
+My default: (a) yes, in this PR; (b) noted for later, nothing now.
+
+>A. Yes, let's do (a) and defer (b) for later.
+
+### Fixes
+
+### OOM
+
+### PR comparison (develop vs `speed_up_arcfit`)
+
+Interim numbers.  23 setups are still being re-run after the oomd kill.
+Slits are paired by spat_id or order.  Of 2 547 slits, **60 slits in 29
+setups move by more than 1 px**.  Their RMS improves for 26 of them and
+worsens for 25.  Every other slit agrees to within 1 px.  The large moves
+are all in `full_template` setups or in echelle orders that are already
+poor.
+
+Real regressions, i.e. a good develop solution that is wrong in the PR:
+
+| Setup and slit | develop | PR |
+|---|---|---|
+| KOSMOS `UT221221_slitmask_galaxies` C_2, slit 1 | RMS 0.159 px, 53 lines | RMS 0.578 px, 31 lines; 320 px off at the blue end |
+| FOCAS `300B_None`, slit 1 | 45 lines | 26 lines; about 300 px off, strong red ThAr lines lost |
+| GMOS `GS_HAM_MULTI_R400_700`, slit 18 | RMS 0.26 px | RMS 0.96 px; 1 675 px off |
+
+These still need the control runs before they count as real; the controls
+check whether slit 18 is the same slit in both runs.
+
+The PR also fixes bad develop solutions:
+
+| Setup and slit | develop RMS (px) | PR RMS (px) |
+|---|---|---|
+| DEIMOS `1200G_M_7750` slit 3 | 0.42 | 0.037 |
+| DEIMOS `900ZD` slit 9 | 0.48 | 0.068 |
+| GMOS `GN_HAM_B480` slit 0 | 1.06 | 0.27 |
+| DEIMOS `600ZD` MSC02 slit 20 | 21 | 3.8 |
+| OSIRIS `R1000RMOS` DET02 slit 2 | 1.78 | 1.17 |
+
+**Cause, traced on KOSMOS and FOCAS.**  The cause is
+`wvutils.get_xcorr_arc`, which builds the synthetic arc that `full_template`
+cross-correlates against the template.  The σ floor is not involved.
+- In develop (A), lines whose `curve_fit` fails come back as −999 and are
+  left out of the synthetic arc.
+- B returns a centroid for almost every peak.  An extra 5–11 blended or weak
+  lines therefore enter the synthetic arc, including one strong line moved by
+  16 px.  This changes the shift and stretch.
+- Forcing A only inside `get_xcorr_arc` restores develop exactly.
+
+I re-ran `full_template` on 13 affected setups, from the stored arc spectra
+(scratch harness `ftall.py`), under four variants:
+- **B:** the PR.
+- **Bconv:** B, but non-converged fits fail (−999) instead of going to
+  `curve_fit`.
+- **Bgood:** B, but the synthetic arc uses only lines that pass the
+  `detect_lines` cuts.
+- **Agood:** develop-style A with the same `get_xcorr_arc` change as Bgood.
+
+Results:
+- **Bconv** restores KOSMOS and FOCAS exactly.  It fixes 4 of the 5 moved
+  600ZD MSC01 slits and keeps the 830G, 830G_LVM and 900ZD gains.  It loses
+  the 1200G slit 3 fix, moves 5 of 23 OSIRIS R1000R slits instead of 1, and
+  MOSFIRE `J_multi` is still chaotic.
+- **Bgood** fixes neither KOSMOS nor FOCAS.
+- Under every variant except A itself, all 10 MOSFIRE `J_multi` slits move by
+  tens to hundreds of px.
+
+None of the variants is a clean win.  The real problem is that
+`full_template` depends chaotically on which lines enter its cross-correlation
+(report §10).  Any change to the line fitter reshuffles the winners and
+losers.
+
+**Q16 — What to do about the `full_template` reshuffle?**
+- (a) Ship B as is.  Document that about 2% of slits change by more than
+  1 px, roughly as many improving as worsening, with `fast_line_fit = False`
+  as the way back to the old behaviour.  Make `full_template` robust in a
+  follow-up PR.
+- (b) Switch to Bconv: non-converged fits fail rather than being handed to
+  `curve_fit`.  This is still fast and fixes the three regressions above, but
+  it trades away other gains and is equally untested suite-wide.  It would
+  need another full run, about 20 h.
+- (c) **"Bxa":** B everywhere except inside `get_xcorr_arc`, which runs
+  `detect_lines` under A (`arc.arcfit_options(match_curvefit=True)`).  The
+  cross-correlation then sees the same synthetic arc as develop.  The cost is
+  small: A is vectorized too and hands only a few lines per call to
+  `curve_fit`.
+
+  I tested Bxa on the same 13 setups (moved slits are those > 1 px from
+  develop):
+
+  | Setup | B | Bxa |
+  |---|---|---|
+  | KOSMOS slit 1 | 325 px, RMS 0.578 | **identical to develop** |
+  | FOCAS slit 1 | 210 px | **identical** |
+  | GMOS `GS_HAM_MULTI` slits 18 / 37 | 1 682 / 220 px | **0.0 / 0.0 px** |
+  | DEIMOS 600ZD MSC01 4/6/7/10, MSC02 2 | 32–98 px | **≤ 0.6 px** |
+  | OSIRIS R1000B slit 12 | 86 px | 0.7 px |
+  | MOSFIRE `J_multi` | 9 of 10 move | 3 of 10 move, and **slit 2 fails** (develop: RMS 0.57, 16 lines) |
+  | DEIMOS 830G_L_8100 / 830G_LVM | 0.034 / 0.053 | **kept** (0.034 / 0.053) |
+  | DEIMOS 1200G slit 3, 900ZD slit 9, OSIRIS R1000R slit 2 | fixed | back to develop (bad) |
+
+  Bxa keeps the gains that come from better line measurements (830G).  It
+  gives back the gains that were cross-correlation luck (1200G slit 3, 900ZD
+  slit 9), together with the regressions, which were also luck.
+
+**My default is now (c), Bxa.** It confines the PR's changes to line
+measurement, which is what the PR is about.  The remaining diff against
+develop becomes explainable, and the `full_template` lottery is left for a
+follow-up.  The MOSFIRE slit 2 failure needs a look, and a full-suite run
+(about 20 h) would confirm it.  If you choose (c), I will implement it, add a
+unit test, and re-run the suite.
+
+>A: Yes, let us go with (c) "Bxa"
+
+**Bxa full-suite results (Nov 16).**  Run in `REDUX_OUT_PR/arcfitBxa`;
+metrics in `REDUX_OUT_PR/cmp_bxa/pr_metrics.csv`.  Slits are paired by
+spat_id or order.
+
+| | develop | Bxa |
+|---|---|---|
+| Reduction tests | 332/334 | 332/334 (the same 2 GNIRS failures) |
+| Vet tests | 109 passed / 6 failed | 108 passed / 7 failed |
+| Final-fit lines (Nlin, sum) | 149 525 | 148 465 (−0.7%) |
+| Median RMS (px) | 0.133 | 0.131 |
+| Median IDs_Wave_cov | 93.6% | 93.5% |
+| Median measured FWHM (px) | 3.82 | 3.86 |
+
+- Of 2 970 slits, 2 138 agree with develop to < 0.01 px and 2 556 to < 0.1 px.
+- **37 slits in 24 setups move by more than 1 px**, against 60 slits under B.
+  RMS improves for 20 of them and worsens for 17.
+- All the B regressions are gone: KOSMOS C_2 slit 1, FOCAS 300B slit 1 and
+  GMOS GS_HAM_MULTI slit 18.  The 830G gains are kept.
+- **Controls.**  develop2 moves 0 of 75 slits relative to develop.  arcfitA
+  (the PR's code with A forced) moves 1: GN_E2V_MULTI slit 19, by 137 px.
+  On these three setups, run-to-run noise is nil.
+
+**New regressions under Bxa:**
+- **MMIRS `nep_as1_MOS` slit 18:** RMS 0.13 → **23.1**, moved by 2 290 px.
+  Under B it was 0.11, unchanged from develop.  Bxa's synthetic arc
+  cross-correlates worse here, the reverse of KOSMOS.
+- **LDSS3 `VPH-RED_mos` A_1 slit 21:** IDs_Wave_cov 102% → **1.7%**, 2 615 px
+  off, with a lower RMS (10 lines fitted into the wrong place).  This slit
+  was not compared under B.
+- **UVES red 860 B_1 slit 11:** cov 85% → 27%, 19 fewer lines.  It also
+  failed under B.
+- **GNIRS `32_SB_SXD` order 8:** the solution turns over at the blue end.
+  14 non-monotonic pixels near 8 433 Å make the vet test
+  `test_specutils::test_load_spec1d` fail, which passes on develop.
+- **`test_gmos`:** GS_HAM_R150_869 RMS is 0.234 → 0.272 against a tolerance
+  of 0.25, with a shift of only 0.1 px.  This is the line-measurement change
+  (identical under B).
+- **Dev-suite unit test `test_maskdesign_matching::test_add_missing_slits`**
+  ("wrong DEIMOS left trace position") fails under both B and Bxa, and passes
+  on develop.  Not yet traced; probably the `trace.py` peak-fit change.
+
+**Gains under Bxa:**
+- GMOS GN_HAM_B480 slit 0: RMS 1.07 → 0.25.
+- Hamilton_e2v order 78: 0.70 → 0.24.
+- HIRES HS1700 order 53: 0.30 → 0.035.
+- LDSS3 slit 21: RMS lower, but see above; it is wrong.
+
+**Q17 — How to treat the remaining Bxa regressions before the report and
+PR?**  They look like the same `full_template` / `reidentify` chaos as Q16,
+seen in the other direction: MMIRS slit 18 was fine under B and breaks under
+Bxa.  The exceptions are GNIRS order 8, the R150_869 RMS and the maskdesign
+unit test, which are independent of Q16.
+- (a) Write the comparison report now, documenting the regressions
+  alongside the gains.  Loosen nothing; leave the vet failures visible for
+  review.
+- (b) First trace MMIRS slit 18, LDSS3 slit 21, GNIRS order 8 and
+  `test_add_missing_slits` with the stored-arc harness (about half a day),
+  then write the report.
+- (c) As (b), and also fix what can be fixed in this PR, e.g. the
+  `trace.py` change if it is the cause of the maskdesign failure.  Then
+  re-run the affected setups only.
+
+**My default: (b).**  The maskdesign failure and GNIRS order 8 may be real
+bugs and are cheap to trace.  The two full_template flips need a sentence
+of cause in the report either way.
+
+>A. Agreed, let's do (b).  See if you can deterimine the root cause. 
+Either way, be sure to include figures in the report that show the problem and,
+as relevant, the proposed solution. 
+
+**Q17 traces, done (Nov 18).**  The details and figures are in
+`Reports/Speed_Up_Arcfit_DevSuite_Comparison.md` §5.  All four regressions
+have a root cause outside PR C's line fit: PR C changes which lines are kept,
+and that exposes a weakness that was already in develop.
+- **`test_add_missing_slits`.**
+  - A narrow Sobel spike next to a deep trough is rejected on develop only
+    because `curve_fit` returns σ = −0.66, which fails `twid > 0`.  B keeps
+    it, which adds one intermediate edge and shifts the test's hard-coded
+    indices.
+  - The final DEIMOS slits are identical.
+  - Finding the edges by position makes the test pass on both branches.
+- **GNIRS order 8.**
+  - The tilts break, not the wavelength fit.  The order's FWHM is evaluated
+    at row 511, which is off the order: 3.73 px on develop (held down by 7
+    spikes that A keeps) and 4.16 px on PR C (the spikes are floored).
+  - Tilt tracing has a cliff at 4.03 px.  Above it the bluest tilt line is
+    rejected, and the 4th-order fit curls by 62 px.  Develop sits 0.3 px from
+    the cliff.
+  - With `spec_order = 2` for order 8, the tilt error is ≤ 1.3 px for any
+    FWHM from 3.5 to 4.5 px.
+- **MMIRS slit 18.**
+  - `mmt_mmirs_J_zJ.fits` is three bit-identical copies of one spectrum
+    (`HK_zJ` and `K3000_Kspec` too).  The global cross-correlation therefore
+    has two exactly tied peaks, broken by noise at 1e-5.
+  - With one-copy templates, slit 18 is fixed on PR C, and develop is
+    unchanged on all 31 MMIRS slits.
+- **LDSS3 slit 21.**  It is a 27-px box slit.  **Develop's solution is wrong
+  too**: it is not monotonic and starts about 1 100 Å too red.  Its 102%
+  coverage hides this.  No PR C fix.
+- **Multislit `full_template` has no RMS or monotonicity check.**  Adding
+  them would flag 54 develop slits and 47 PR C slits out of about 1 390.
+  That belongs in a follow-up.
+
+**Q18 — What to fix in this PR?**
+- (a) Fix the three that are cheap and verified, then re-run MMIRS (6
+  setups), GNIRS 32_SB_SXD and the vet tests:
+  - one-copy MMIRS templates (a data change in `reid_arxiv`; it needs the
+    cache/upload path you use for template files);
+  - GNIRS 32_SB_SXD tilts `spec_order = 2, 4, 4, 4, 4, 4` in the
+    spectrograph's config;
+  - the dev-suite test `test_add_missing_slits` finding edges by position.
+
+  Also relax the `test_gmos` R150_869 tolerance from 0.25 to 0.30 px, or
+  leave it failing and documented.
+- (b) As (a), and also add the `full_template` RMS and monotonicity
+  safeguard in this PR.
+- (c) Fix nothing in PR C.  Document the issues and open follow-up issues.
+
+**My default: (a).**  The three fixes are small and tested.  The MMIRS and
+maskdesign fixes leave develop's results unchanged.  The safeguard (b)
+changes 54 develop slits, so it deserves its own PR.
+
+>A. Yes, go with (a).
+
+
+Measured on the 370 arc spectra stored in the 38 legacy dev-suite WaveCalib
+files, re-running `detect_lines` with the fwhm the pipeline used and fitting
+every line under A and B (`scripts/arcfit/arcfit_sigma_floor.py`, summary
+`arcfit_sigma_floor_summary.py`; per-line table
+`REDUX_OUT_C/arcfit_sigma_floor.npz`).  Legacy (= A) accepts 33 368 lines,
+17 559 of which are in the final wavelength fits; B adds 83 and loses 56.
+
+**What the code constrains today.**
+- `detect_lines` keeps a line only if `twid > 0` and
+  `twid < max_frac_fwhm × fwhm / 2.35` (`max_frac_fwhm` = 3 by default, 2 in
+  `tilts_find_lines` and `wvutils.arc_lines_from_spec`, 10 in
+  `findobj_skymask`), plus the centre cuts.  **There is no lower bound on σ
+  anywhere in PypeIt** other than σ > 0.
+- The fitted width is otherwise barely used: `get_xcorr_arc` builds the
+  cross-correlation arc with `fwhm/2.35` for every line (the line's own σ is
+  commented out), `measure_fwhm`/`map_fwhm` take a sigma-clipped mean of the
+  widths of the most significant lines.  So a narrow feature enters the
+  identification with the *nominal* width and full weight.
+- PR C's rule 3 (`ARCFIT_MIN_WIDTH = 0.35` × window half-width) is a
+  **hand-off, not a cut**: the line goes to `curve_fit`, and legacy's verdict
+  stands.  Over the suite, 539 B-accepted lines fall below it: the 83 spikes
+  B adds, and **456 features of the same width (median 0.33 σ_expected) that
+  `curve_fit` happens to converge on and legacy keeps**, 73 of them in final
+  fits.  The two fits agree on these to 0.000 px in σ; the only difference is
+  whether `curve_fit` raised `RuntimeError`.  So legacy already keeps the
+  population a floor would remove, at random.
+
+**What each candidate floor removes** (all remove all 83 B-only spikes;
+"legacy" = legacy-accepted lines also removed; "fit" = of those, lines in a
+final wavelength fit):
+
+| floor | legacy lines removed | in final fits | where the final-fit lines are |
+|---|---:|---:|---|
+| **σ > 0.85 px** (FWHM > 2 px) | 341 (1.0%) | **84** | **Kast red: 82** (300_7500_Ne 20 of 122, 600_5000_d46 10 of 32, 600_7500_d55_ret **38 of 41**, 600_7500_d57 14 of 53); DEIMOS 2 |
+| σ > 0.5 × fwhm_par/2.355 | 381 | 18 | Kast red 600_7500_d57 11 (runs with `fwhm_fromlines = False`, `fwhm = 4`); DEIMOS 7 |
+| rule 3 as a cut (σ > 0.35 × half-window) | 473 | **73** | **Kast red 600_7500_d57 43 of 53, 1200_5000_d57 20 of 31** (both `fwhm_fromlines = False`); DEIMOS 10 |
+| **σ > 0.5 × median σ of the accepted lines in the same spectrum** | 325 | **6** | DEIMOS only (600ZD MSC01 3, MSC02 2, 1200G_M_5500 1); nothing on Kast or LRIS |
+| same, 0.4 × median | 244 | 2 | DEIMOS; misses one spike (1200G_M_7750, σ 0.63) |
+
+Why the absolute floor fails: the Kast red setups are unbinned with measured
+FWHM **1.71–2.53 px** (600_7500_d55_ret 1.71, 600_5000_d46 2.14,
+600_7500_d57 2.15, 300_7500_Ne 2.15–2.26, 1200_5000_d57 2.53), so the
+expected σ is 0.73–1.07 px and 28% of all Kast red lines have σ < 0.85.  The
+premise "no line is narrower than FWHM = 2 px" does not hold for them.  Why
+the rule-3 threshold fails as a cut: it scales with the fwhm the *caller*
+passes, and two Kast red setups pass `fwhm = 4` for 2.2-px lines
+(`fwhm_fromlines = False`), so the threshold (1.05 px) sits above almost all
+their real lines (σ ≈ 0.9; report §5.5, Figure 5).  Under A that is harmless,
+because `curve_fit` accepts them; as a cut it would delete 63 of their 84
+final-fit lines.  The self-calibrated floor has neither problem.
+
+**Where B's identification changes actually come from.**  The sigma floor
+addresses only one of B's two differences from legacy:
+- the **83 spikes** (σ ≈ 0.33 σ_expected, all DEIMOS, all removed by any
+  floor).  They are behind `830G_L_8100` (report §5.3): with a floor, B would
+  reproduce legacy there;
+- the **56 plateau edges** B loses through non-convergence (rules 1–2).  They
+  are behind `600ZD` MSC01 slit 2 (report §5.4: the blue-end tcent lists are
+  identical; the one lost line is a 38 000-count edge at the red end), MSC01
+  slit 11, and MSC03 slits 0/14/15.  **A floor does nothing for these.**  "B
+  plus a floor" therefore keeps the 600ZD misidentifications of Q8; "A minus
+  rule 3 plus a floor" does not.
+
+Cost is not the deciding factor: rule 3 is cheap (its 83 failures cost
+~800 evaluations each, ~0.1 s over the suite); rules 1–2 carry the hand-off
+cost (432 `RuntimeError`s, 1.75 of 1.83 s on the DEIMOS arcs), and after the
+archive-FWHM cache A and B differ by ~13 s on serial DEIMOS 600ZD.
+
+**Q13 — Floor the fitted σ, and which floor?**  Yes to a floor in principle:
+it makes the treatment of sub-resolution features deterministic (today legacy
+keeps 456 of them because `curve_fit` happened to converge and drops 83
+because it did not).  But not the absolute 0.85 px (deletes 38 of 41 final
+lines on Kast red 600_7500_d55_ret), and not the rule-3 threshold as a cut
+(deletes 63 Kast red final-fit lines).  **My default: σ < 0.5 × median σ of
+the lines in the same spectrum that pass the other cuts**, implemented in
+`detect_lines` as a new `min_frac_med_width`-style argument next to
+`max_frac_fwhm`, applied to every line regardless of which fit produced it.
+Over the suite it removes the 83 spikes plus 325 same-width legacy features
+(1%), of which 6 are in final fits, all DEIMOS; nothing changes on Kast or
+LRIS.  It would need a vet run.  Agree with the rule, or do you prefer a
+floor tied to the `fwhm` argument (only safe once the `fwhm_fromlines = False`
+setups are fixed)?
+
+>A: Yes, I agree with the proposed rule, sigma < 0.5 x median sigma
+
+**Q14 — B without hand-off, or A without rule 3?**  I read your note as "B
+plus the floor".  The evidence says the floor fixes the spike cases
+(`830G_L_8100`, the 1200G changes) but not the plateau-edge cases (`600ZD`
+MSC01 slit 2 and the other four 600ZD slits), because those come from rules
+1–2, not from narrow lines.  **My default: keep the non-convergence hand-off
+(rules 1–2) and drop rule 3 in favour of the floor** — i.e. A with the floor,
+which removes the `curve_fit` lottery on narrow features while keeping the
+plateau edges that anchor `full_template`.  If you want B outright, the
+600ZD flips of Q8 come with it (unless the plateau edges are handled another
+way, e.g. the plateau model of report §6, which is outside PR C).
+
+>A: I want B without hand-off.  Those plateau-edge cases are junk and only
+improve the 600ZD solution because it too is already problematic.
+
+**Q15 — In PR C, or a follow-up?**  Either way the floor changes line lists
+relative to `develop` (−1% of lines, 6 final-fit lines on DEIMOS), so it needs
+its own vet run and release note.  **My default: a separate, small PR after
+C** (`detect_lines` gains one argument and one cut; `ARCFIT_MIN_WIDTH`/rule 3
+are removed from `fit_arcspec` at the same time), so that PR C stays
+output-identical to legacy and the behaviour change is reviewed on its own.
+If you prefer it inside PR C, I will implement it, re-run the vet suite
+(~2.5 h) and update the report and release notes.
+
+>A: I wish to implement it in this PR.  I wish to maintain legacy by allowing
+the user to choose between A and B.  I wish to make B the default.
+
+### Original
 
 Claude poses questions here (as `**Qn — title.** body` followed by a `>A:` line);
 the user answers inline beneath each `>A:`.
@@ -1818,3 +2994,753 @@ metric-compatible substitute, so the fit should carry over to PowerPoint.
 figures.  The report's "19× faster" for B (whole-run `fit_arcspec`, 851 vs
 44 s) and the micro-benchmark's 13.3× are both correct; the deck quotes
 13.3× with its context.  No new questions.
+
+### 2026-11-02 (Task 9 — three additional figures and sections 5.3–5.5 in the report)
+
+Session note: this run used Fable 5.1, not Opus 5.5 as the prompt asks; the
+work was done directly, not delegated.  The PypeIt checkout had to be switched
+to `speed_up_arcfit` first (it was on `etc-fixes`).
+
+**Figures** (PNGs in `Reports/figures/arcfit/`, git-ignored; scripts in
+`scripts/arcfit/`, run with `pypeit14b` and `PYPEIT_DEV` set):
+- `report_fig_arc1dfit.py 830g` → `arc1dfit_830g.png` (**Figure 3**) and
+  `report_fig_arc1dfit.py msc01s2` → `arc1dfit_msc01s2.png` (**Figure 4**).
+  Rows 1–2 re-draw PypeIt's `Arc_1dfit` panels (spectrum + IDs, fit,
+  residuals) from the stored legacy and `REDUX_OUT_C/gn10` WaveCalib files,
+  with the identifications unique to each variant in orange.  Row 3 re-runs
+  `detect_lines` on the stored arc under A and B (re-using
+  `report_fig_saturated.run_slit`) and plots the B − legacy solution in
+  pixels.  For `msc01s2` the left row-3 panel is the fit window of the one
+  line whose centre differs.
+- `report_fig_sigma.py` → `sigma_vs_wave.png` (**Figure 5**): fitted σ
+  against wavelength for Kast blue 600/4310, Kast red 600/7500, LRIS blue
+  multi_300 DET01, DEIMOS 600ZD MSC01 (16 slits), 830G_L_8100 and
+  1200G_M_7750 MSC03 (34 slits), with the B-only lines in orange and the
+  A-only lines as blue circles; reference lines for the expected σ, the
+  width cut and A's hand-off threshold.  `--list` prints every A/B-only line.
+- The previous Figures 3 and 4 (profile, MSC03 slit 11) are now 6 and 7;
+  Appendix C's table and the §4 bullets point to the new sections.
+
+**What the figures showed** (all in the report; the numbers were checked
+against the WaveCalib products):
+- **830G_L_8100 (§5.3).**  B's detected-line list has five extra
+  sub-resolution spikes (σ 0.43–0.55 px, 140–1 300 counts; A hands them to
+  `curve_fit`, which fails).  `full_template` assigns wavelengths to all
+  five; the final fit rejects three but keeps Kr I 7856.98 at pixel 3526.65
+  (−1.29 px) and Ar I 8016.99 at 3865.69 (−1.42 px, a duplicate of the real
+  line 1.7 px away).  The larger RMS loosens the rejection and re-admits three
+  lines legacy had rejected (8105.92, 8282.39, 8649.42 Å).  69 → 74 lines,
+  RMS 0.051 → 0.270; the solution itself moves ≤ 0.23 px.
+- **600ZD MSC01 slit 2 (§5.4).**  The blue-end `tcent` lists are identical.
+  The only `detect_lines` difference is the 38 390-count plateau edge at
+  pixel 7088 (A: c 7085.78, σ 3.48; B: c 7082.62, σ 6.06; the dev-suite B
+  run drops it, its centre being 5.4 px from the peak at the 0.75·fwhm
+  limit).  That one red-end feature flips the blue end: legacy puts
+  Hg I 4047.71 and 4359.56 Å on the two brightest blue peaks (614.9 and
+  1127.4, 8 700 counts); B leaves the bright peak unidentified and puts
+  Hg I 4359.56 on a 180-count line 28.7 px to the red.  Legacy identifies
+  14 lines below pixel 2400, B 3 (two with wrong wavelengths); the solution
+  differs by −99 px at pixel 0, −33.7 at 1000, −7.5 at 2000, and the 67
+  shared red lines agree within 1.6 px.  Legacy is the correct branch.  This
+  is the Q8 "anchor" mechanism made concrete.
+- **σ across setups (§5.5).**  Kast and LRIS: A and B accept identical lines.
+  All differences are DEIMOS, in the two known populations: spikes at
+  σ ≈ 0.5 px (830G: 5; 1200G_M_7750: 63, nine wavelengths recurring in 4–7 of
+  34 slits, so lamp features, not defects) and plateau edges (600ZD: 6 A-only,
+  B's σ ≈ 8.6 px).  1200G_M_7750 also has 4 A-only lines where `curve_fit`
+  itself gives σ = 0.11–0.20 px.  Grey points below the hand-off line are
+  lines `curve_fit` fits narrow and all three variants accept.
+
+**Not done:** slides untouched (per the prompt).  Task 10 (extra tests /
+coverage) is next.  No new questions; Q12 is still unanswered.
+
+**For you to commit:** `pypeitdev/speed_up/Reports/Speed_Up_Arcfit_Report.md`,
+`pypeitdev/speed_up/scripts/arcfit/report_fig_arc1dfit.py`,
+`pypeitdev/speed_up/scripts/arcfit/report_fig_sigma.py`, and this file.
+
+### 2026-11-02 (Task 10 — reject on sigma: measurement and Q&A)
+
+Session note: Fable 5.1 again, not Opus 5.5.
+
+**Code check.**  The only width constraints in PypeIt are `detect_lines`'
+`twid > 0` and `twid < max_frac_fwhm × fwhm/2.35` (3 by default; 2 in
+`tilts_find_lines` and `arc_lines_from_spec`; 10 in `findobj_skymask`).  No
+lower bound exists apart from PR C's rule 3, which is a hand-off, not a cut.
+`get_xcorr_arc` ignores the fitted width (uses `fwhm/2.35` for every line).
+
+**Measurement** (`scripts/arcfit/arcfit_sigma_floor.py` →
+`REDUX_OUT_C/arcfit_sigma_floor.npz`; `arcfit_sigma_floor_summary.py`;
+~10 min).  All 370 spectra of the 38 legacy WaveCalib files, A and B fits,
+lines matched to the stored `pixel_fit` to know which enter the final fits.
+Candidate floors: absolute 0.85 px, 0.5 × fwhm_par/2.355, rule 3 as a cut,
+and 0.4/0.5/0.6 × the per-spectrum median σ.  Results are tabulated in the
+new Q&A section "Reject on sigma".  Headline: the absolute floor deletes 82
+Kast red final-fit lines (measured FWHM 1.7–2.5 px there); rule 3 as a cut
+deletes 63 (two Kast red setups run with `fwhm_fromlines = False`,
+`fwhm = 4`); the self-calibrated 0.5 × median floor removes all 83 spikes and
+only 6 final-fit lines, all DEIMOS.  Legacy already keeps 456 features of the
+same width as the spikes (73 in final fits), so a floor is a behaviour change
+relative to legacy too.
+
+**Correction to Task 9.**  `report_fig_sigma.py` (and the new script) now use
+the fwhm the pipeline used — the measured value, or the `fwhm` parameter when
+`fwhm_fromlines = False` — via the new helper
+`scripts/arcfit/arcfit_pipeline_fwhm.py` (parses the setup's `.par`).  Only
+Kast red 600_7500_d57 and 1200_5000_d57 are affected.  Figure 5's Kast red
+panel was regenerated (79 lines, fwhm 4.0; its real lines at σ ≈ 0.9 px sit
+below A's hand-off line and are all fit by `curve_fit` under A), and report
+§5.5 was reworded accordingly.  No other figure or number changed.
+
+**Questions posed:** Q13 (which floor; default: 0.5 × per-spectrum median σ,
+as a `detect_lines` cut), Q14 (B + floor vs A − rule 3 + floor; default: the
+latter, because the 600ZD flips come from the plateau edges, not the spikes),
+Q15 (in PR C or a follow-up; default: follow-up PR).
+
+**For you to commit:** `claude_prompts/speed_up/C.md`,
+`pypeitdev/speed_up/Reports/Speed_Up_Arcfit_Report.md`,
+`pypeitdev/speed_up/scripts/arcfit/{arcfit_sigma_floor.py,arcfit_sigma_floor_summary.py,arcfit_pipeline_fwhm.py,report_fig_sigma.py}`.
+
+### 2026-11-03 (Task 11 — rule implemented: B is the default, σ floor in detect_lines; new vet tests; dev suite vetted)
+
+Model: Opus 5.5.  Decisions applied: Q13 (σ < 0.5 × median σ rejected),
+Q14 (B without hand-off), Q15 (in this PR; A kept selectable; B default).
+
+**Code (PypeIt, uncommitted on `speed_up_arcfit`):**
+- `pypeit/core/arc.py`: `ARCFIT_MATCH_CURVEFIT = False`; new
+  `ARCFIT_MIN_FRAC_MED_WIDTH = 0.5` and `ARCFIT_MIN_NLINES_MED_WIDTH = 5`;
+  `detect_lines(..., min_frac_med_width=None)` (None → 0.5 under B, no floor
+  under A or the kill switch, so A still reproduces legacy line lists; 0
+  disables; skipped below 5 lines).  Docstrings updated.
+- Floor disabled (`min_frac_med_width=0.`) for the non-arc callers:
+  `trace.py` (edge peaks), `findobj_skymask.py` (object peaks), `flexure.py`
+  (slitmask x-corr peak), `wvutils.xcorr_shift` (x-corr peak).  Flexure's
+  sky cross-correlation uses all peaks' amplitudes, so it is unaffected.
+- `[calibrations][wavelengths] fast_line_fit`: default **True**, description
+  rewritten; now also applied in `BuildWaveTilts.run` (body moved to `_run`),
+  so `False` gives A for both wavelengths and tilts.
+- Tests: `pypeit/tests/test_arc.py` updated and extended (17 tests; full suite
+  **934 passed**).  `doc/pypeit_par.rst` regenerated; release notes
+  (`doc/releases/2.1.0dev.rst`) rewritten for the new default, the floor, the
+  tests and the vet tests.
+
+**Dev suite:**
+- New `vet_tests/test_arcfit.py`: `test_arcfit_width_floor` (every final-fit
+  line re-measured on the stored arc must have σ ≥ 0.8 × the floor) and
+  `test_arcfit_deimos_830g_l_8100` (RMS < 0.1, ≥ 65 lines, no duplicate ID).
+  Checked to discriminate: legacy fails the first (2 lines), B-without-floor
+  fails both; the new default passes both.  A general duplicate-ID test was
+  dropped because legacy 600ZD MSC01 already has duplicate IDs.
+- `scripts/arcfit/arcfit_floor_vet.sh` → `REDUX_OUT_C/Bfloor` (service
+  `pypeit-arcfit-floor`, 08:37–11:16): **35/35 reduced; vet 10 passed,
+  13 failed = the usual missing-product failures**; new tests pass.
+- `variant_hook/sitecustomize.py`: variants A/B now also neutralise
+  `arc.arcfit_options`, otherwise the new `fast_line_fit` default would
+  override them in wavecal/tilts.
+
+**Results** (`REDUX_OUT_C/arcfit_metrics_Bfloor.md`; report §12): final-fit
+lines 21 702 → 21 644.  Kast and LRIS blue unchanged (RMS within 2e-4,
+|Δλ| ≤ 5e-4 px).  DEIMOS: 830G_L_8100 0.051 → **0.034**; 830G_LVM_8400
+median 0.141 → 0.078; 1200G_M_7750 max 0.42 → 0.11; 600ZD flips as B (by
+design).  **New difference vs B:** 1200G_M_5500 slits 2 and 11 change
+identification at one end (~19 px) with lower RMS; a dispersion check
+against the unchanged slits is inconclusive.  Tilts: 1200G_M_5500 slit 0
+differs by up to 62 px at the extrapolated spectral end; the floor removed
+one of 22 tilt lines, the new fit has lower RMS and no inversion rejections
+(legacy 12 417), and equals gn0 to 0.01 px.
+
+**Floor side effects noted:** `paranal_sky.fits` loses 437/3 766 lines
+(broad σ distribution in a 0.05 Å/pix spectrum; only `test_detect_lines`
+and the archive FWHM use it); archive-sky FWHM unchanged for Paranal and
+Kast, 6.23 → 6.87 px for `sky_LRISb_600.fits` (18 marginal lines).
+
+**Report:** `Speed_Up_Arcfit_Report.md` has an update banner and a new §12.
+§0–§11 still describe A as "shipped"; the banner says so.  The slides are
+not updated.
+
+**For you to commit:** PypeIt — `pypeit/core/{arc,trace,findobj_skymask,flexure}.py`,
+`pypeit/core/wavecal/wvutils.py`, `pypeit/wavetilts.py`,
+`pypeit/par/pypeitpar.py`, `pypeit/tests/test_arc.py`, `doc/pypeit_par.rst`,
+`doc/releases/2.1.0dev.rst`.  Dev suite — `vet_tests/test_arcfit.py`,
+`pypeitdev/speed_up/scripts/arcfit/{arcfit_floor_vet.sh,variant_hook/sitecustomize.py}`,
+the report and this file.  `REDUX_OUT_C/` now holds ~26 GB more (`Bfloor/`).
+
+### 2026-11-04/05 ("PR" task 1 — full dev suite develop vs develop + PR C; in progress; the PR C run was killed by systemd-oomd)
+
+Model: Opus 5.5.  The run is in progress; this is an interim record.
+
+**Set-up.**  PR B (#2209) was merged into `develop` on 2026-11-03, and
+`origin/develop` (90c41e1a9) had 50 commits that `speed_up_arcfit` lacked.
+To isolate PR C, two git worktrees in `/mnt/tank/Astronomy/PypeIt/worktrees`:
+`develop` (origin/develop, detached) and `arcfit` (origin/develop +
+`git merge --squash --no-commit speed_up_arcfit`; the only conflict was the
+generated `doc/pypeit_par.rst`; the squash touches exactly PR C's files).
+No commit was made, and your branch is untouched.  The pypeit14b editable
+install points at the main checkout, so each run selects its worktree with
+`PYTHONPATH` (verified from a neutral cwd; `resources.files('pypeit')` puts
+the unit tests in the worktree too).  Ignored build files (`version.py`,
+`pkg/version.py`, a telluric grid, the unused cp313 bspline `.so`) were
+copied in, so both report the main checkout's version string.
+
+**develop: 332/334 reduction/afterburn tests passed** (12:57 → 05:46, ~15.5 h
+of reductions + 1 h 9 m of vet tests at `-t 4`, `MemoryMax=200G`).  Failures:
+`gemini_gnirs_echelle/32_SB_SXD` `pypeit_coadd_2dspec` ("Object with
+user_obj_id 659 does not exist in file 3 for order 8") and its `pypeit_tellfit`.
+Unit tests 950 passed; dev-suite unit tests 168 passed, 1 failed (ginga
+timeout, headless).  Vet: 109 passed, 6 failed (`test_arcfit_width_floor`
+— by design on develop; 4 × `test_specutils` "Output file does not exist";
+`test_keck_hires` RMS), 3 xpassed.
+
+**develop + PR C** (05:46 →): unit tests 967 passed, dev-suite unit tests the
+same 1 failure; reductions identical in outcome to develop up to 304/334 (the
+same two GNIRS failures) when, **at 21:38, systemd-oomd killed the service**:
+the unit had reached its 200 G cap ("Current Memory Usage: 199.9G", memory
+pressure avg60 60%), and oomd also killed Chrome, Cursor, Slack, Spotify and
+terminal scopes — the apparent "crash".  The machine did not reboot.  Per-test
+peaks on develop are ≤ 9 GB, so the cap was reached by four concurrent tests
+plus page cache; which in-flight test (KOSMOS HeNeAr, LDSS3 VPH-RED_mos, UVES
+564, MMIRS H3000_H) ballooned is not known.  **Lesson: I should have used the
+documented safe recipe (`-t 1`, `MemoryMax=80G`) for a full suite.**
+
+**Resume (2026-11-05 10:50):** the 23 unfinished setups' partial outputs were
+removed and `scripts/arcfit/arcfit_pr_resume.sh` (service
+`pypeit-arcfit-pr-resume`, `-t 1`, `MemoryMax=80G`) re-runs their reduce /
+afterburn / ql tests (~8.7 h), then the vet tests, then the controls:
+`develop2` (develop again) and `arcfitA` (PR C with option A forced via the
+variant hook) for GMOS GN_E2V_MULTI_R400_600, GS_HAM_MULTI_R400_700 and MOSFIRE
+J_multi.
+
+**Interim findings** (partial comparison, `scripts/arcfit/arcfit_pr_metrics.py`):
+- the first pass paired slits by index; GMOS GN_E2V_MULTI traces 20 slits on
+  develop and 21 with PR C (and GS_HAM_MULTI 3 slits at different positions),
+  so pairing must be by spat_id (fixed; paired by spat_id, GMOS slit 7 is
+  unchanged to 0.01 px).  The GMOS slit-edge difference is what the controls
+  will explain (noise, or PR C's B fit reaching `trace.py`'s peak fits);
+- MOSFIRE J_multi (OH sky lines, many flat-topped) has the same slits but
+  solutions that move by tens to hundreds of px on most slits;
+- DEIMOS shows the expected changes; HIRES, X-Shooter, Binospec, FIRE, APF
+  move by < ~4 px on a few orders.
+
+### 2026-11-05/14 ("PR" task 1 — resume finished; `full_template` reshuffle traced (Q16); Q16 → Bxa implemented; full suite re-run)
+
+**Resume run (Nov 5).**  All 29 tests in the 23 setups passed (`arcfit/report_resume.txt`).
+The vet tests reached about 10% (`test_arcfit.py` passed) before the
+service was killed in the second crash.  The controls never started.
+
+**Interim comparison of develop vs B** (`pr_metrics.csv`, slits paired by
+spat_id or order):
+- Of 2 547 slits, 60 in 29 setups move by more than 1 px.  Their RMS
+  improves for 26 and worsens for 25.
+- Real regressions: KOSMOS C_2 slit 1, FOCAS 300B slit 1, GMOS
+  GS_HAM_MULTI slits 18 and 37.
+- Gains: DEIMOS 1200G slit 3, 900ZD slit 9, GN_HAM_B480 slit 0, 600ZD
+  MSC02 slit 20.
+- Per-slit figures are in `Reports/figures/pr_compare/slit_*.png`.
+
+**Cause** (scratch harness `scratchpad/ftall.py`, which re-runs
+`full_template` on stored arc spectra; variant A reproduces develop exactly):
+- Forcing A inside `wvutils.get_xcorr_arc` alone restores develop on
+  KOSMOS.
+- Under A, lines whose `curve_fit` fails return −999 and are left out of
+  the synthetic cross-correlation arc.  B returns centroids for 5–11 more
+  lines per call, which reshuffles `full_template`'s shift and stretch.
+- I tested the Bconv, Bgood and Bxa variants on 13 setups (Q16).  Bxa
+  matched develop on every regression and kept the 830G gains.
+
+**Q16 answered: (c) Bxa.**  Implemented in `speed_up_arcfit`, uncommitted:
+- `wvutils.get_xcorr_arc` now runs `detect_lines` inside
+  `arc.arcfit_options(match_curvefit=True)`, with a docstring note.
+- `ARCFIT_MATCH_CURVEFIT` docstring updated.
+- New test `test_get_xcorr_arc_uses_legacy_fit`.  On the Paranal sky, A and
+  B disagree on which fits fail, but the synthetic arc is identical under
+  both and the option is restored afterwards.  `test_arc.py`: 18 passed.
+- Release notes: Under-the-hood and tests bullets updated.
+
+The same patch is applied to the `worktrees/arcfit` worktree, which keeps the
+develop base 90c41e1a9 so the existing develop run stays the reference.
+
+**Full suite re-run (Nov 14 14:46).**
+- Script `scripts/arcfit/arcfit_pr_bxa.sh`, service
+  `pypeit-arcfit-pr-bxa`, safe recipe (`-t 1`, `MemoryMax=80G`).
+- Runs `pypeit_test all` (which includes the vet tests) into
+  `REDUX_OUT_PR/arcfitBxa`, then the develop2 and arcfitA controls.
+- The develop run's summed test time is 60 h, so expect 1.5–2 days.
+- The B run stays in `REDUX_OUT_PR/arcfit` for the report.
+
+### 2026-11-14 (Task 12 — OOM, stopped at your request; "PR" task 1 — Bxa full suite relaunched after the reboot)
+
+Model: Opus 5.5.
+
+**OOM (Task 12, cut short).**  The systemd-oomd journal attributes the three events as follows:
+- **Nov 4:** the `-t 4` service sat at its own 200 G cap, which created the pressure.
+- **Nov 5:** the in-flight test was the vet test `test_datacube.py::test_coadd_datacube`.
+- **Nov 14:** Cursor's scope was at 74 G and 78% pressure; PypeIt was at 5.4 G.
+
+Per-test peak memory is unchanged between develop and PR C (ratios 0.8–1.15).
+The datacube code is untouched by PRs A, B and C.
+
+Run in isolation on plain develop, `test_coadd_datacube` reaches **≥ 50 GB**
+inside `datacube.subpixellate` (I stopped it there).  The final cube is
+(4751, 2489, 24), and its 2489-spaxel axis spans about 850″, roughly 40× the
+KCWI slice length.  That is a possible develop issue, unrelated to this PR.
+**Conclusion: PypeIt's speed-up work is not the cause.**
+
+**Relaunch (16:47, after the reboot).**
+- The reboot leaves oomd off for the user session (`90-no-oomd.conf`) and
+  `zfs_arc_max` set to 128 G.
+- The partial `REDUX_OUT_PR/arcfitBxa` was removed.  It came from the run
+  killed on Nov 14 at 15:14, which got as far as DEIMOS 600ZD calibrations.
+- `arcfit_pr_bxa.sh` was restarted unchanged, as service `pypeit-arcfit-pr-bxa`
+  at `-t 1`.
+- **`MemoryMax` is 150 G instead of 80 G**, because `test_coadd_datacube`
+  needs at least 50 GB (develop's reference run had a 200 G cap).
+- Expect 1.5–2 days, then the develop2/arcfitA controls.  Then I will write
+  `Speed_Up_Arcfit_DevSuite_Comparison.md`.
+
+### 2026-11-16/17 ("PR" task 1 — Bxa full suite finished; metrics; Q17)
+
+Model: Opus 5.5.
+
+**Run.**
+- `pypeit-arcfit-pr-bxa` ran 16:47 Nov 14 → 21:41 Nov 16 at `-t 1` with
+  `MemoryMax=150G`.
+- It finished with no OOM kills and memory pressure at 0.  The cgroup sat
+  at the cap from about 13:00 Nov 16, almost all of it page cache
+  (anon ≤ 7 GB).
+- `test_coadd_datacube` passed.
+- The controls finished at 23:30 (develop2 at 22:38, arcfitA at 23:30).
+
+**Metrics.**  `arcfit_pr_metrics.py` was run for three pairs, with output in
+`REDUX_OUT_PR/cmp_{bxa,dev2,A}/`:
+- develop vs arcfitBxa;
+- develop vs develop2;
+- develop vs arcfitA.
+
+The results and the new regressions are in Q&A ("Bxa full-suite results")
+and **Q17**.
+
+The GNIRS order-8 cause of `test_load_spec1d` was checked directly in the
+spec1d files: under Bxa, order 8 spans 8 433–9 464 Å with 14 non-monotonic
+pixels; develop spans 8 239–9 463 Å and is monotonic.
+
+**Waiting on Q17** before I write `Speed_Up_Arcfit_DevSuite_Comparison.md`.
+
+### 2026-11-18 ("PR" task 2 — Q17 (b): four regressions traced; comparison report written; Q18)
+
+Model: Opus 5.5.
+
+**Traces.**  The harnesses are in `pypeitdev/speed_up/scripts/arcfit/q17/`
+and their outputs in `REDUX_OUT_PR/q17/`.  The scratch `ftall.py` from Q16
+was lost in the reboot and was rebuilt as `ft.py` (one slit) and
+`ftall.py` (all slits).  Both reproduce the pipeline's `full_template`
+results exactly.
+- `mdm*.py`, `mos.py`, `tmm_pos.py`: the DEIMOS/MOSFIRE edge tracing, and the
+  position-based test (passes on both branches).
+- `gn6.py`: re-runs `BuildWaveTilts` on order 8 with chosen fit, FWHM and
+  `spec_order`.  `gn6_scan.txt` holds the FWHM scan.
+- `gn7.py`: `map_fwhm` under A and B; it reproduces 3.730 and 4.162 px.
+- `ft.py` and `ftall.py`, with `FIXTPL=1` for the one-copy template;
+  `capcorr.py` and `evcorr.py` for the tied correlation peaks.
+- `guard.py`: counts the slits an RMS + monotonicity check on
+  `full_template` would flag.
+
+**Report.**
+- `Reports/Speed_Up_Arcfit_DevSuite_Comparison.md`: metrics, solutions,
+  line measurements and line fits; a table of the 37 slits that move by
+  ≥ 1 px; and §5 with the four traces, each with a figure of the problem
+  and the proposed fix.
+- Figures:
+  - `figures/pr_compare_bxa/`: 6 figures, from `arcfit_pr_figs.py` (titles
+    wrapped);
+  - `figures/q17/`: 5 figures, from the new `arcfit_q17_figs.py`.
+
+**Findings beyond Q17.**
+- Multislit `full_template` applies no RMS threshold.  `wavecalib.py:793`
+  applies it only in the echelle redo path.
+- GMOS GS_HAM_B480_550 MSC01 slit 0 now gets a 5-line junk fit, where
+  develop had none.
+- FIRE echelle orders 1, 2 and 6 lose 28–47% coverage although their
+  solutions move by < 0.6 px.
+
+No PypeIt code was changed.  **Waiting on Q18.**
+
+### 2026-11-18 ("PR" task 3 — Q18 (a): fixes applied and verified)
+
+Model: Opus 5.5.
+
+**PypeIt (`speed_up_arcfit`, uncommitted; copied to `worktrees/arcfit`):**
+- `pypeit/data/arc_lines/reid_arxiv/mmt_mmirs_{J_zJ,HK_zJ,K3000_Kspec}.fits`
+  truncated to the first of their three identical copies (2040, 998 and 2040
+  rows; headers kept, wavelengths monotonic).  The `.json` siblings are
+  untouched.
+- `pypeit/spectrographs/gemini_gnirs.py` (echelle, 32/mm):
+  `tilts spec_order = [2, 4, 4, 4, 4, 4]`.
+- `doc/releases/2.1.0dev.rst`: two Instrument-specific bullets.
+
+**Dev suite (`dev_speed_up_C`, uncommitted):**
+- `unit_tests/test_maskdesign_matching.py`: `test_add_missing_slits` finds
+  the traces by position via a new `_trace_at` helper.
+- `vet_tests/test_wavelengths.py`: `test_gmos` R150_869 tolerance 0.25 → 0.30.
+
+**Verification** (`scripts/arcfit/arcfit_q18_fix.sh`, service
+`pypeit-arcfit-q18`, 13:10–15:03):
+- 6 MMIRS setups + GNIRS 32_SB_SXD re-reduced into
+  `REDUX_OUT_PR/arcfitBxaFix`: 10/12 pass; the GNIRS `coadd_2dspec` failure and
+  `tellfit` skip are develop's too.
+- MMIRS nep_as1_MOS slit 18: RMS 0.114 px, 110 lines, within 0.08 Å of
+  develop; the other 27 slits are unchanged from the unfixed run.
+- GNIRS order 8 monotonic, 8 233–9 466 Å.
+- Vet tests on `REDUX_OUT_PR/bxafix_merged`: 107 passed / 7 failed.  Five are
+  develop's own failures.  `test_spat_flexure_science` fails because the
+  earlier vet pass's Kast red `redoslit` test had overwritten the linked
+  Kast red 600_5000_d46 spec2d files (no setup this test reads was re-run);
+  `test_show_2dspec` is a ginga start-up timeout.
+- `test_maskdesign_matching.py`: 3 passed.  PypeIt unit tests
+  (`-k "spectrograph or gnirs or template or wavecal or arc"`): 58 passed.
+- Report: new §7 in `Speed_Up_Arcfit_DevSuite_Comparison.md`.
+
+No new questions.  Nothing is committed.
+
+### 2026-11-18 ("PR" task 4 — main report brought up to date)
+
+Model: Opus 5.5.
+
+`pypeitdev/speed_up/Reports/Speed_Up_Arcfit_Report.md` (pre-edit copy in the
+session scratchpad only):
+- **Header:** dated 2026-11-18; dev-suite branch `dev_speed_up_C`; a reading
+  guide: §0 is PR C as submitted, §1–§11 are the 2026-10-26 report (A then the
+  default), §12–§15 are the later changes.
+- **§0 rewritten:** B with the median-width floor is the default; A is used
+  only via `fast_line_fit = False`, with the one internal exception of
+  `get_xcorr_arc` (Bxa); speed now quoted for B + cache (9 495 s, −8.9%;
+  A + cache 9 462 s, same within noise), with a note that the profiles predate
+  §12–§13; the dev-suite comparison headline; the Q17 regressions and Q18
+  fixes; the `full_template` safeguard as the known limitation.
+- **§2.4, §2.6:** defaults updated (`ARCFIT_MATCH_CURVEFIT = False`,
+  `fast_line_fit = True`, floor constants, `fast_line_fit` applied to the
+  tilts too, `get_xcorr_arc`'s own `arcfit_options`).
+- **§4** retitled "...why A shipped first", with a "superseded" note; **§6**
+  item 4, **§11** switches and risk 1, **§12.5** first bullet amended.
+- **New §13** (Q16, Bxa: problem, cause, the 13-setup table, code),
+  **§14** (summary of `Speed_Up_Arcfit_DevSuite_Comparison.md` with links to
+  its Summary, §1–§5 and the four traces), **§15** (Q18 fixes and their
+  verification; the follow-ups).
+- **Appendix A** (adds `wavetilts.py`, `wvutils.py`, `trace.py`,
+  `findobj_skymask.py`, the GNIRS and MMIRS changes, the dev-suite tests),
+  **B** (`pytest pypeit/tests` re-run on `fbbfa2c07`: **935 passed**; the new
+  tests), **C** (the comparison scripts).
+- All internal links and the links into the companion report were checked
+  against the headings.
+
+No new questions.
+
+### 2026-11-18 ("PR" task 5 — speed query answered; Q19)
+
+Model: Opus 5.5.
+
+- Re-read the Oct 26 serial DEIMOS 600ZD profiles (`legacy`, `A`, `B`,
+  `A_cache`, `B_cache`) with `pstats`: `detect_lines` time by caller, and
+  the cumulative times of the main pipeline steps.
+- Answer written in Q&A → Speed: the legacy fit was 8.2% of the run (851 of
+  10 420 s), 801 s of that in flexure's repeated `measure_fwhm` of the
+  Paranal sky; B and the cache remove the same time, so the credit depends
+  on the order (B alone −8.3%, then the cache −0.6%); line fitting is now
+  44 s (0.5%); the remaining time is B-spline fitting (flats, sky,
+  extraction), tilt tracing and `full_template`'s `differential_evolution`.
+- **Q19** asked: reword report §0's attribution; whether to plan a follow-up
+  speed-up workstream.  No code or report changed.  **Waiting on Q19.**
+
+### 2026-11-24 ("Revert to CurveFit?" item 1 — revert assessed; Q19 (a) applied; Q20)
+
+- **Q19 (a) applied.** `Reports/Speed_Up_Arcfit_Report.md` §0: the "largest
+  single saving came from the cache" bullet replaced by the order-dependent
+  attribution (B first −866 s then cache −59 s; A first −326 s then −632 s),
+  with line fitting proper at ~150 s (1.5%) of legacy.  The Speed bullet now
+  gives 0.5% (B) vs 8.2% (legacy) of the run and defers the B-spline /
+  `robust_fit` / `differential_evolution` work (Q19 (b)).  The §9 "Against
+  the plan" caveat adds B's 866 s.
+- **Speed of a revert**, from the Oct 26 DEIMOS profiles (pstats by caller):
+  legacy `detect_lines` 981 s, of which `measure_fwhm` 801 s, the rest ~180 s;
+  B + cache `detect_lines` 75 s.  Estimated legacy fit + cache ≈ 9 625 s
+  (−7.6%) vs B + cache 9 495 s (−8.9%).  Not measured end to end.
+- **Line-list survey** (`scripts/arcfit/arcfit_revert_survey.py`, ~2 min of
+  fitting, 370 spectra, pipeline fwhm; output
+  `REDUX_OUT_C/arcfit_revert_survey.npz`; summary
+  `arcfit_revert_summary.py`):
+  - L 33 368, LF 33 027, B 32 987 lines; LF ∩ B 32 981, centroids within
+    1.7e-4 px (99th pct);
+  - LF-not-B 46 = the §5.1 plateau edges; B-not-LF 6; none of the 52 in a
+    final fit;
+  - floor removes 341 legacy lines in 13 DEIMOS setups, 6 in final fits;
+  - `detect_lines` time over the survey: B 5.9 s, L 36.9 s.
+- **Plateau cuts tried, none clean** (`arcfit_revert_summary.py` flat-top
+  ratio, `arcfit_revert_jump.py` adjacent-pixel jump vs a sampled Gaussian,
+  `arcfit_revert_resid.py` Gaussian residual / amplitude, and combinations).
+  Best trade-off: raw > 30k & flat > 0.995 & jump > 0.8 removes 33/46 and
+  35 final-fit lines.  Wide-slit DEIMOS lines are flat-topped and bright
+  blends fit poorly, so they look like plateau edges.  Upstream 2D
+  saturation/bleed masking suggested instead.
+- Answer and Q20 written in Q&A "Revert?".  No PypeIt code changed.
+  **Waiting on Q20.**
+
+### 2026-11-24 ("Revert to CurveFit?" item 2 — R implemented; DEIMOS run started; report rewritten; Q21)
+
+- **PypeIt working tree (`speed_up_arcfit`, uncommitted):**
+  - `pypeit/core/arc.py` rebuilt from develop:
+    - constants `ARCFIT_MIN_FRAC_MED_WIDTH`/`ARCFIT_MIN_NLINES_MED_WIDTH`;
+    - the floor in `detect_lines`, default always 0.5;
+    - `fit_arcspec` is develop's loop, skipping non-finite windows,
+      returning −999 for non-finite fits and `inf` for an undefined
+      covariance;
+    - all vectorized code, `arcfit_options` and the switches removed.
+  - `wvutils.get_xcorr_arc`: `min_frac_med_width=0` instead of
+    `arcfit_options(match_curvefit=True)`.
+  - `wavecalib.py`, `wavetilts.py`, `par/pypeitpar.py` and
+    `doc/pypeit_par.rst` checked out from the develop merge base `72e448f75`
+    (no `fast_line_fit`).
+  - `pypeit/tests/test_arc.py` rewritten: 8 tests.  Spikes are now σ = 0.4 px
+    Gaussians; without the floor `curve_fit` accepts 14 of 17.
+  - `doc/releases/2.1.0dev.rst` rewritten for R.
+  - Kept unchanged: `flexure.py` (cache), `trace.py`, `findobj_skymask.py`,
+    MMIRS templates, GNIRS.
+  - `pytest pypeit/tests`: **924 passed**.
+- **Worktree** `/mnt/tank/Astronomy/PypeIt/worktrees/revert` = develop
+  90c41e1a9 + `git diff 72e448f75 -- pypeit` of the R tree.  Untracked data
+  and `_bspline` .so were copied from the arcfit worktree.
+- **Dev suite:** `scripts/arcfit/arcfit_revert_run.sh`, running as
+  `systemd-run --user --unit=arcfit-revertR -p MemoryMax=80G`, started
+  11:29.
+  - It runs the 13 DEIMOS setups (`reduce afterburn -t 1`) into
+    `REDUX_OUT_PR/revertR`, then `vet_tests -k "deimos or arcfit"` on that
+    output only.
+  - Expected ~10 h.
+- **Suite-wide floor check** (`scripts/arcfit/arcfit_revert_floor_suite.py`
+  on `REDUX_OUT_PR/develop`; `REDUX_OUT_PR/revert_floor_suite.txt`):
+  143/249 setups affected, 5 163/254 101 lines removed, 681 in final fits.
+  This makes Q20's "13 DEIMOS setups" too narrow; it is raised as **Q21**.
+- **Issue draft:** `pypeitdev/speed_up/Reports/Issue_arc_saturation_bleed.md`.
+- **Report:**
+  - `Speed_Up_Arcfit_Report.md` rewritten: §0–§8 for R; the old §0–§15 and
+    Appendices A–C demoted into Appendix D (D.0–D.18).
+  - Backup at scratchpad `Speed_Up_Arcfit_Report.before_revert.md`.
+  - §5 (validation) is a placeholder until the run finishes.
+  - The companion comparison report has a note at the top that it describes
+    the vectorized version.
+  - Slides not touched.
+- `vet_tests/test_arcfit.py` docstrings no longer mention `fast_line_fit`.
+- **Waiting on Q21** (more setups?) and on the DEIMOS run.
+
+### 2026-11-24 ("Revert to CurveFit?" item 3 — floor settings as user parameters)
+
+- Stopped `arcfit-revertR` (systemd) after 17 min; logged in
+  `REDUX_OUT_PR/progress.txt`.  `REDUX_OUT_PR/revertR` holds a partial
+  600ZD run and will be overwritten.
+- PypeIt (`speed_up_arcfit`, on top of your commit `2a899824e revert`,
+  uncommitted):
+  - `pypeitpar.WavelengthSolutionPar`: `min_frac_med_width` (default 0.5,
+    `[int, float]`) and `min_nlines_med_width` (5, int), added to `__init__`
+    and `from_dict` `parkeys`, with `validate` checks.
+  - `arc.py`: the module constants removed; `detect_lines` takes
+    `min_frac_med_width=0.5, min_nlines_med_width=5`.
+  - `wvutils.py`: new `med_width_kwargs(par)` (empty dict for `par=None`);
+    `arc_lines_from_spec` takes and passes both.
+  - `autoid.py`: `reidentify`, `match_to_arxiv`, `map_fwhm` and
+    `measure_fwhm` take both (with docstrings).  `full_template`,
+    `echelle_wvcalib`, `ArchiveReid` and `HolyGrail` pass them from `par`.
+  - `tracewave.tilts_find_lines` takes both.
+  - `wavecalib.py` (`map_fwhm`, `match_to_arxiv`), `wavetilts.py` and
+    `scripts/identify.py` pass `med_width_kwargs(par)`.
+  - `doc/pypeit_par.rst` regenerated (`doc/scripts/build_par_rst.py`): +2
+    rows.
+  - Release notes updated.
+  - `test_arc.py`: constants replaced by literals; new `test_med_width_pars`
+    and `test_tilts_find_lines_med_width`.
+  - `pytest pypeit/tests`: **926 passed**.
+- `revert` worktree (develop 90c41e1a9 + PR) re-patched.
+  - Three conflicts: newer develop passes `sigdetect`/`fwhm` to `map_fwhm`
+    (`wavecalib.py`, `identify.py`) and uses `slit_sigdetect` in `map_fwhm`.
+    Resolved by keeping both sides.
+  - Develop's `test_wvcalib.py::test_map_fwhm_without_arc_lines_uses_configured_values`
+    mocks `detect_lines` without `**kwargs`.  Patched in the worktree; **the
+    same patch is needed when the PR is rebased onto develop**.
+  - Worktree `pytest pypeit/tests`: **959 passed**.
+- Dev suite: `vet_tests/test_arcfit.py` reads the two parameters from each
+  reduction's `.par` file (defaults from `WavelengthSolutionPar`).  It passes
+  on `REDUX_OUT_C/Bfloor` (2 passed).
+- Report updated (§0, §1, Appendices A and B).
+- Open: Q21 (which setups to run); whether `FlexurePar` should get the two
+  parameters too.
+
+### 2026-11-24 ("Revert to CurveFit?" item 4 — tests after merging develop)
+
+- `speed_up_arcfit` HEAD `38dd4614a` merges `origin/develop` 3c861ba2a (the
+  remote head, checked with `git ls-remote`).
+- `pytest pypeit/tests` (`pypeit14b`): 1 114 passed, 1 failed
+  (`test_display.py::test_plugin`: the env's stale entry points lack the
+  `QLView` plugin develop added; not the PR).
+- Develop reverted the arc-free-slits commit (`8b26e1804`), and with it the
+  `test_wvcalib.py` mock; no rebase patch is needed now.
+- Release notes: the PR bullets that git had merged into the released
+  `3.0.0.rst` were moved to `3.1.0dev.rst` (Functionality, Instrument-specific,
+  Testing, Under-the-hood) and rewrapped to 79 columns; `3.0.0.rst` restored
+  to `origin/develop`.
+- `doc/pypeit_par.rst` regenerated (column widths only).  `make htmlonly`
+  succeeds; no warnings from the release notes or the parameter page.
+- `vet_tests/test_arcfit.py` on `REDUX_OUT_C/Bfloor`: 2 passed.
+- Report Appendices A and B updated.
+- Next: the 143-setup dev-suite run (Q21), from the main checkout.
+
+### 2026-11-24 ("Revert to CurveFit?" item 5 — Q21 run started)
+
+- `worktrees/revert` moved (detached) to 38dd4614a.  Develop now has a
+  pure-Python `pypeit.core.bspline`, so no compiled extension is needed;
+  imports verified.
+- New `scripts/arcfit/arcfit_revert_suite.sh`: 141 setups
+  (`revert_floor_suite.txt`, nremoved > 0, without `QL_CALIB/*`),
+  `reduce afterburn ql -t 1`, then a merged tree with develop and the vet
+  tests.
+- Started 13:41 under `systemd-run --user --unit=arcfit-revertR-suite
+  -p MemoryMax=80G -p MemorySwapMax=0`; ~43 h expected.  Hourly checks.
+
+### 2026-11-26 ("Revert to CurveFit?" item 5 — Q21 run done; report §5)
+
+- `revertR` (Nov 24 13:41 – Nov 26 10:13): 211/211 passed.  Hourly checks
+  by a session cron job (deleted at the end).
+- Vet on `revertR_merged` (11:01): 9 failed, 105 passed, 1 skipped,
+  3 xpassed.  `test_maskdesign_matching`: 3 passed.
+- New `scripts/arcfit/arcfit_revert_extra.sh`: re-ran the five setups whose
+  develop outputs the merged code cannot read (datamodel bumps) into
+  `revertR_extra` (11/11 passed); the four affected vet tests then pass.
+  Also re-checked by hand on the re-run setups (spatial flexure of HIRES
+  Q1009, ESI Ech_2x1, DEIMOS 830G_LVM_8400; FIRE_Echelle orders).
+- `arcfit_pr_metrics.py develop revertR cmp_revertR`, then the new
+  `scripts/arcfit/arcfit_revert_compare.py` → `cmp_revertR/summary.txt`.
+- Found that develop's revert of #2228 (8b26e1804) changes the FWHM map
+  between the baseline and the merged code; demonstrated on the X-Shooter
+  `VIS_1x1` arc.  Raised as **Q22**.
+- Report: §5 written, §0 "Validation" filled, Appendix C updated.
+
+
+### 2026-12-04 ("Revert to CurveFit?" item 6 — wavecal-only rebuild with both codes; Q23)
+
+- Q22 answered: rebuild only the wavelength calibrations.  New worktrees
+  `worktrees/wc_develop` (develop acdf11f82) and `worktrees/wc_R`
+  (`speed_up_arcfit` 4818f1836).  `pypeit/pkg/version.py` was copied in,
+  because it is generated at install time.
+- New `scripts/arcfit/arcfit_wavecal_rebuild.py`.  It copies the .pypeit file
+  into OUT, symlinks the stored Bias/Dark/Arc/Tiltimg files, and copies the
+  Slits file.  It runs the `Calibrations` steps before `wv_calib` (loaded
+  from disk), then `get_wv_calib(force='remake')` with QA off, and times
+  each call.
+- Problems found while writing it:
+  - (1) A loaded calibration frame takes its `calib_dir` from its FITS
+    header.  The first DEIMOS test therefore wrote
+    `WaveCalib_B_0_DET02.fits` into `REDUX_OUT_PR/revertR/keck_deimos/1200G_M_5500`.
+    That write came from the R code, and the file is identical to the original
+    (RMS and line counts of all 13 slits checked).  I removed the stray .par
+    file.  The driver now redirects `msarc`/`slits.calib_dir` to OUT and
+    raises if the stored WaveCalib changes.  The run script makes the source
+    setups read-only for the duration of the run.
+  - (2) Three setups (`p200_ngps_{i,r}/1.5_2x3`,
+    `shane_kast_blue/600_4310_d55`) are reduced in a
+    `<spec>_A/` subdirectory.  The driver now looks there too.
+  - (3) The copied Slits file kept its read-only mode, so echelle rewrites
+    failed.  The driver now uses `copyfile`.
+  - (4) The QA bug of Q23; the driver now runs in OUT with a `PNGs/` directory.
+- New `scripts/arcfit/arcfit_wavecal_rebuild.sh` (unit `wcal_rebuild2`,
+  12 in parallel): develop 09:51–10:08, R 10:08–10:25, 0 failures.  It then
+  ran `arcfit_pr_metrics.py` for `wcal_develop` vs `wcal_R` (`cmp_wcal`) and
+  for `revertR` vs `wcal_R` (`cmp_wcal_selfR`), then
+  `arcfit_revert_compare.py` → `cmp_wcal/summary.txt`.
+- The self-check differs only on Binospec IFU.  A second R rebuild of G270
+  is identical to the first, so the rebuild is deterministic; the stored
+  slits were re-saved after the flats.
+- Report: new §5.1, §5 pointer, §0 "Validation" rewritten, Appendix C.
+  Hourly checks by a session cron job (deleted at the end).
+
+### 2026-12-04 ("Revert to CurveFit?" item 7 — the four "worse" cases; Q24)
+
+- Q23 answered (b): the QA bug is left for later.
+- Cases (from report §5.1): `apf_levy/bin2` orders 114 and 81, OSIRIS
+  `R1000RMOS` DET01 slit 315, GMOS `GS_HAM_B480_550` slit 44.  Inputs:
+  `wcal_develop`, `wcal_R` and the old develop run (`REDUX_OUT_PR/develop`).
+- Checks done (inline Python, `pypeit14b`, `PYTHONPATH=worktrees/wc_R`):
+  - APF:
+    - re-ran `detect_lines` with and without the floor (7 and 6 detections
+      removed; 4 of them real lines with residual < 0.1 px in develop's
+      final fit);
+    - 1D residuals (R's blue-end lines rejected, +2 to +9 px);
+    - 2D-fit difference between the codes over all 55 orders: at most 0.016 px.
+  - OSIRIS and GMOS:
+    - slit flags in both runs' spec2d (OSIRIS 315 `BADSKYSUB` in both; GMOS
+      44 `BADWVCALIB` in old develop, clean in R);
+    - objects in the spec1d files;
+    - cross-correlation of the science-frame sky along the slit center with
+      the Paranal archive sky.  Not usable for GMOS B480, whose sky is too
+      faint (cc ≈ 0.05 even in good slits).  For OSIRIS it gives 0.4–0.5 for
+      the neighbors and ≈ 0 for all three slit-315 solutions;
+    - arc plots against the neighbors (GMOS 44: no arc lines at all;
+      OSIRIS 315: smeared, multi-peaked lines).
+  - Multislit `full_template` keeps fits above the RMS threshold (no
+    safeguard): `wavecalib.py` 800–813.
+- UVES `860` order 81 (fit only under develop):
+  - instrumented `match_to_arxiv` in a rebuild of the setup under both codes
+    (`scratchpad/uves_dbg.py`): 6 matches under develop, 0 under R; the floor
+    removes nothing from the order's own arc;
+  - develop's 1D fit is off by up to 165 px from its 2D fit; the 2D fits of
+    the two codes agree to 0.18 px;
+  - spec1d: old develop 32 orders, R 31 (81 missing).  Raised as **Q24**.
+- New `scripts/arcfit/arcfit_worse_figs.py` →
+  `Reports/figures/arcfit/worse_{apf,osiris,gmos,uves}.png`.
+- New `Reports/Speed_Up_Arcfit_DevSuite_Comparison_Worse.md`; main report
+  §5.1 now points to it.
+
+### 2026-12-04 ("Revert to CurveFit?" item 8 — archive arc exempt in `match_to_arxiv`; APF 0.3; echelle re-run)
+
+- `pypeit/core/wavecal/autoid.py`: `match_to_arxiv` calls
+  `arc_lines_from_spec(spec_arxiv, ..., min_frac_med_width=0.)`; docstring of
+  `min_frac_med_width` says it applies only to `spec`.
+  `doc/releases/3.1.0dev.rst` Under-the-hood bullet extended.  Main checkout
+  (`speed_up_arcfit` 4818f1836 + diff), uncommitted.
+- `pytest pypeit/tests`: 1 120 passed, 1 failed (`test_display.py::test_plugin`,
+  known environment issue).
+- `pypeit_files/apf_levy_bin2.pypeit`: `[calibrations] [[wavelengths]]
+  min_frac_med_width = 0.3`.
+- `arcfit_wavecal_rebuild.py`: new optional `ARCFIT_PFILE_DIR` (use an edited
+  `.pypeit` file of the same name, keeping the stored run's raw-data paths).
+- New `scripts/arcfit/arcfit_wavecal_rebuild_echelle.sh`; echelle setups
+  listed in `REDUX_OUT_PR/wcal_echelle_setups.txt` (50: pypeline `Echelle`,
+  incl. X-Shooter).  Run as systemd unit `wcal_rebuild_echelle`
+  14:29–14:44: `wcal_R2` (R2 code, stored .pypeit files), `wcal_R2_apf03`
+  (APF bin2 with the edited file), then `cmp_wcal_R2` (R vs R2) and
+  `cmp_wcal_devR2` (develop vs R2).  0 failures.
+- Results: R vs R2 differ only in UVES `860` B_1 order 81 (now fit); APF
+  bin2 at 0.3 recovers develop's orders 114 and 81.  Checked the 1D and 2D
+  fits per order (UVES 860 all 34 orders; APF all 55).
+- Report §0, §1 table, new §5.2, §5.1 pointer, Appendices A and C; "worse"
+  report: update notes in the bottom line, §1 and §4.
+
+### 2026-12-04 ("PR" item 6 — final docs pass)
+
+- Reviewed the PR diff (c8e3e1361 vs acdf11f82): release notes, parameter
+  table, docstrings, user docs, instrument pages.
+- Added `doc/calibrations/wave_calib.rst` "Minimum line width"
+  (`wvcalib-min-width`); release notes: Documentation Updates entry, link
+  from the Functionality bullet, "nearly all" → "most" (681/5 163 removed
+  lines were in final fits).
+- `build_par_rst.py`: no change.  `make htmlonly` (full `-aE` rebuild):
+  0 warnings.
+- Status note in Q&A/Docs.  PypeIt edits uncommitted.
+
+### 2026-12-04 ("PR" item 7 — PR drafts; Q25)
+
+- Read the final diffs: PypeIt `speed_up_arcfit` f579218d8 vs develop
+  acdf11f82; dev suite `dev_speed_up_C` 7f880daf vs merge base 4ad817c7.
+  Neither repo has a PR template.
+- Drafts written in "PR Conversation" (PypeIt, dev suite), linking the main,
+  comparison and "worse" reports and the saturation issue draft.
+- Checks for Q25:
+  - GS_HAM_R150_869 `LTT7379_0_MSC01` RMS: develop 0.234 px, R 0.194 px, so
+    the 0.30 px tolerance is not needed;
+  - 22 figure links in the four reports, 15 untracked (`*.png` in
+    `.gitignore`).
+- Nothing changed in either repository's code.
