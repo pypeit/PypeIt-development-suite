@@ -11,6 +11,7 @@
    [[standardframe]]
         [[[process]]]
         spat_flexure_correct = True
+        mask_cr = False
    [[slitedges]]
             minimum_slit_length = 120.0   # both of these parameters are necessary to 
             edge_thresh = 100.0   # reject AFC pinholes and choose only the long-slit.
