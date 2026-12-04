@@ -507,6 +507,22 @@ Make `ARCFIT_MIN_FRAC_MED_WIDTH` and `ARCFIT_MIN_NLINES_MED_WIDTH` and their def
 into `pypeit.par.pypeitpar.py` as new user parameters.
 Use Opus 5.5. Log your work.
 
+4. I have merged in `origin/develop`.  Please check that the tests are ok.
+I will then answer Q21 and ask you to run the tests.
+Use Opus 5.5. Log your work.
+
+5. Ok, proceed with the testing as per Q21.  Then udpate the Report accordingly.
+If any issues or questions arise, put them in the "Q&A/Revert?" section below.
+Use Opus 5.5. Log your work.
+
+6. I have answered Q22.  Write the script to rebuild the wavelength calibrations from the stored arcs and silts with both codes and then run it and report back.
+Use Opus 5.5. Log your work.
+
+7. Thanks for the summary of the full run.  Can you scrutinize the 4 cases that are "worse" 
+and write a separate brief report on them?  Call it `ypeIt-development-suite/pypeitdev/speed_up/Reports/Speed_Up_Arcfit_DevSuite_Comparison_Worse.md`.  Include figures.
+I wish to understand if any of these are really consequential.
+Also, I have answered Q23.
+Use Opus 5.5. Log your work.
 
 ## Q&A
 
@@ -683,6 +699,8 @@ My default: (a).  It is what "the setups whose line lists differ" means
 suite-wide, and it costs ~9 h less than (c).  I will not start anything
 beyond the DEIMOS run until you answer.
 
+>A. Yes, let us do (a).  All those that had a line modification.
+
 **Status after "Revert to CurveFit?" item 3 (Nov 24).**
 - The DEIMOS run was stopped after 17 min, since the code was changing.
   Nothing runs now.
@@ -704,6 +722,146 @@ beyond the DEIMOS run until you answer.
 - The `revert` worktree is refreshed and ready for whatever Q21 decides.
 
 Q21 is still open.
+
+>A. I have now answered it above.
+
+**Status after "Revert to CurveFit?" item 4 (Nov 24).**  The merge of
+`origin/develop` (3c861ba2a, the current remote head) is fine.
+- `pytest pypeit/tests`: **1 114 passed, 1 failed**.  The failure,
+  `test_display.py::test_plugin` ("Missing plugins: ['QLView']"), is the
+  `pypeit14b` environment, not the code.  Develop registers a new `QLView`
+  ginga plugin in `pyproject.toml`, and the editable install's
+  `pypeit.egg-info` predates it.  `pip install -e .` in the checkout refreshes
+  it; I did not change the environment.
+- Develop has since reverted the `test_wvcalib.py` mock that needed
+  `**kwargs` (`8b26e1804`), so that fix is no longer needed.
+- Two doc fixes from the merge (uncommitted):
+  - Develop released 2.1.0dev as 3.0.0, and git's rename detection put the
+    PR's release notes into `3.0.0.rst`.  I moved them into `3.1.0dev.rst`
+    (replacing the placeholders of the four sections) and restored
+    `3.0.0.rst` to develop's version.
+  - `doc/pypeit_par.rst` was stale after the merge.  Regenerating it changes
+    only column widths.
+  - `make htmlonly` builds, with no warnings from these files.
+- `vet_tests/test_arcfit.py` passes on `REDUX_OUT_C/Bfloor` with the merged
+  code (2 passed).
+- The dev-suite run should now use the main checkout (HEAD `38dd4614a` + the
+  doc fixes), not the `revert` worktree, which is on older develop.
+
+Your Q21 answer is noted: run all 143 setups that had a line modification
+(~42.7 h serial).  I will start it when you ask.
+
+**Status after "Revert to CurveFit?" item 5 started (Nov 24, 13:41).**
+- The Q21 run is going: systemd unit `arcfit-revertR-suite`, script
+  `pypeitdev/speed_up/scripts/arcfit/arcfit_revert_suite.sh`, output
+  `REDUX_OUT_PR/revertR`.
+  - It runs `reduce afterburn ql` on the 141 regular setups.
+  - The other two of the 143 (`QL_CALIB/keck_{mosfire,nires}_A`) are
+    QuickLook products of `keck_mosfire/{J_multi,Y_long}` and
+    `keck_nires/ABpat_wstandard`, so the `ql` type covers them.
+- Code: the `revert` worktree, now checked out (detached) at
+  `speed_up_arcfit` 38dd4614a, so edits in the main checkout cannot change
+  the run.  The uncommitted main-checkout changes are docs only.
+- Afterwards it builds `REDUX_OUT_PR/revertR_merged` (develop's outputs for
+  the untouched setups) and runs the vet tests and `test_maskdesign_matching`.
+- **Caveat for the comparison.**  The develop baseline (`REDUX_OUT_PR/develop`)
+  is develop 90c41e1a9.  The run includes develop up to 3c861ba2a, which adds
+  the QuickLook viewer, sensfunc changes, variable-width `moment1d` and others
+  (34 non-test files).  None touches the wavelength calibration, so the arc
+  comparison is clean, but extraction or flux differences in the re-run
+  setups may come from develop, not from the PR.  The report will say so.
+
+**Status after "Revert to CurveFit?" item 5 (Nov 26).**  The Q21 run is
+done and report §5 (and the §0 "Validation" bullet) are written.
+- Reductions: **211/211 tests passed** (141 setups + the namesake
+  `lbt_mods2r/red_grating_longslit`, which `-s` also matched; unused).
+- Vet tests on the merged tree: 105 passed, 9 failed.  None is caused by R:
+  - `test_specutils.py` (4): pre-existing, as in the develop and Q18 runs;
+  - `test_show_2dspec`: ginga does not start headless (as in Q18);
+  - 4 tests (`gnirs_orders`, `fire_orders`, `spat_flexure_science`,
+    `redoslits_kastr`) could not read develop-90c41e1a9 outputs of setups
+    that were not re-run, because develop has since bumped `Spec2DObj` and
+    `FlatImages`.  I re-ran those five setups (20 min,
+    `REDUX_OUT_PR/revertR_extra`): **all 4 pass**.
+  - `test_keck_hires`, which failed under the vectorized fit, passes.
+- Speed: 43.7 h for the tests that also ran one at a time under B + cache
+  (42.7 h), i.e. +2%, as expected.
+- Wavelength calibrations against develop, 2 502 slits/orders:
+  - median RMS 0.149 → 0.146 px;
+  - 102 solutions move by > 0.5 px;
+  - 29 identification changes: about 14 better under R (including two
+    broken develop solutions fixed: DEIMOS 600ZD MSC02 slit 20, RMS
+    21 → 0.37 px; GMOS GN_E2V slit 19, 1.08 → 0.36 px), 8 worse (worst:
+    OSIRIS R1000RMOS slit 6, 0.53 → 2.10 px; `apf_levy/bin2` order 41,
+    0.05 → 0.21 px; `arc_tspec`, 0.09 → 0.46 px), 7 mixed.
+
+**Q22 — The develop baseline is confounded by a develop change.**  The
+develop run (90c41e1a9) passed the user's `sigdetect`/`fwhm` to
+`autoid.map_fwhm` (#2228); develop reverted that in 8b26e1804 (#2241), so
+our merged code measures the FWHM map with the defaults (`sigdetect = 10`,
+`fwhm = 5`).  The measured FWHM differs by > 10% on 11% of the slits, and
+recomputing it from the stored X-Shooter `VIS_1x1` arc shows that the
+revert, not the floor, causes nearly all of the change there (report §5).
+So the line-list and identification differences above combine the floor
+with develop's revert.  Options:
+- (a) Re-run current develop (3c861ba2a) on the same 141 setups, ~44 h, and
+  compare R against it.  This is the clean attribution, with no new code.
+- (b) Rebuild only the wavelength calibrations from the stored arcs and slits
+  with both codes (new driver script; a few hours).  Isolates the wavecal
+  effect, not the tilts or extraction.
+- (c) Accept as is: the validation (all tests pass) stands, and §5 reports
+  the line-level differences as an upper bound on the floor's effect.
+
+My recommendation: (a).  The machine is free, it reuses the existing
+tooling, and it also gives a develop baseline at the PR's merge base for the
+PR description.
+
+>A. I have updated `develop` on this machine and also merged it into this branch.
+Let's just rebuild the wavelength calibrations from the stored arcs and silts with both codes,
+ie. focus on wavecal effects.
+
+**Status after "Revert to CurveFit?" item 6 (Dec 4).**  Done; report §5.1
+(and the §0 "Validation" bullet) updated.
+- New `scripts/arcfit/arcfit_wavecal_rebuild.{py,sh}`.  They reload the arc
+  image and slits stored by the Q21 run and rebuild only the WaveCalib, with
+  current develop (acdf11f82, `worktrees/wc_develop`) and with R
+  (4818f1836, `worktrees/wc_R`).  167 calibrations in 141 setups, ~17 min
+  per code, none failed.
+- Check: the R rebuild reproduces the stored Q21 WaveCalib files exactly,
+  except Binospec IFU (58 slits).  For that spectrograph, the fiber-flat step
+  re-saves the slits after the wavelength calibration, so the stored Slits
+  file is not the one the original WaveCalib used.  Both codes still get the
+  same input there.
+- **Develop vs R, on identical inputs:**
+  - 12 identification changes out of 2 483 slits/orders: ~5 better under R,
+    4 worse, 3 mixed.  The worst are `apf_levy/bin2` order 41 (0.05 → 0.21 px)
+    and GMOS `GS_HAM_B480_550` slit 0 (coverage 90 → 49%).
+  - UVES `860` order 11 is lost under R.
+  - Median RMS 0.147 → 0.145 px; lines detected −2.3%; wavelength calibration
+    +1.5% in time.
+  - FWHM changes by more than 10% on only 1.5% of slits.
+- **20 of the 29 flips of item 5 were develop's revert of #2228,** not R.
+  They include the "fixed" DEIMOS 600ZD MSC02 slit 20 and 900ZD slit 9:
+  current develop already gets these right.  Report §5 now says so in §5.1.
+
+**Q23 — A pre-existing QA bug in echelle wavelength calibration.**
+`BuildWaveCalib.redo_echelle_orders` (`pypeit/wavecalib.py`, the
+`autoid.arc_fit_qa(final_fit, ...)` call) writes its QA plot even when QA is
+off (`skip_QA=True`).  It writes to `PNGs/` in the current directory, and
+fails with `FileNotFoundError` if that directory does not exist.  The
+pipeline never hits this, because it always writes QA, but any caller with
+QA off does.  The rebuild hit it on 22 echelle calibrations; the driver now
+works around it.  Options:
+- (a) Fix it in this PR: pass `skip_QA` into `redo_echelle_orders` and guard
+  the call, about 3 lines plus a release-note entry.
+- (b) Leave it for a separate bug-fix PR from `release`.
+- (c) Ignore it.
+
+My recommendation: (b).  It is unrelated to the arc fitting, and a bug fix
+belongs on `release`.
+
+>A. Agreed, we will leave it for later
+
 
 ### Speed
 
@@ -3129,3 +3287,90 @@ Model: Opus 5.5.
 - Report updated (§0, §1, Appendices A and B).
 - Open: Q21 (which setups to run); whether `FlexurePar` should get the two
   parameters too.
+
+### 2026-11-24 ("Revert to CurveFit?" item 4 — tests after merging develop)
+
+- `speed_up_arcfit` HEAD `38dd4614a` merges `origin/develop` 3c861ba2a (the
+  remote head, checked with `git ls-remote`).
+- `pytest pypeit/tests` (`pypeit14b`): 1 114 passed, 1 failed
+  (`test_display.py::test_plugin`: the env's stale entry points lack the
+  `QLView` plugin develop added; not the PR).
+- Develop reverted the arc-free-slits commit (`8b26e1804`), and with it the
+  `test_wvcalib.py` mock; no rebase patch is needed now.
+- Release notes: the PR bullets that git had merged into the released
+  `3.0.0.rst` were moved to `3.1.0dev.rst` (Functionality, Instrument-specific,
+  Testing, Under-the-hood) and rewrapped to 79 columns; `3.0.0.rst` restored
+  to `origin/develop`.
+- `doc/pypeit_par.rst` regenerated (column widths only).  `make htmlonly`
+  succeeds; no warnings from the release notes or the parameter page.
+- `vet_tests/test_arcfit.py` on `REDUX_OUT_C/Bfloor`: 2 passed.
+- Report Appendices A and B updated.
+- Next: the 143-setup dev-suite run (Q21), from the main checkout.
+
+### 2026-11-24 ("Revert to CurveFit?" item 5 — Q21 run started)
+
+- `worktrees/revert` moved (detached) to 38dd4614a.  Develop now has a
+  pure-Python `pypeit.core.bspline`, so no compiled extension is needed;
+  imports verified.
+- New `scripts/arcfit/arcfit_revert_suite.sh`: 141 setups
+  (`revert_floor_suite.txt`, nremoved > 0, without `QL_CALIB/*`),
+  `reduce afterburn ql -t 1`, then a merged tree with develop and the vet
+  tests.
+- Started 13:41 under `systemd-run --user --unit=arcfit-revertR-suite
+  -p MemoryMax=80G -p MemorySwapMax=0`; ~43 h expected.  Hourly checks.
+
+### 2026-11-26 ("Revert to CurveFit?" item 5 — Q21 run done; report §5)
+
+- `revertR` (Nov 24 13:41 – Nov 26 10:13): 211/211 passed.  Hourly checks
+  by a session cron job (deleted at the end).
+- Vet on `revertR_merged` (11:01): 9 failed, 105 passed, 1 skipped,
+  3 xpassed.  `test_maskdesign_matching`: 3 passed.
+- New `scripts/arcfit/arcfit_revert_extra.sh`: re-ran the five setups whose
+  develop outputs the merged code cannot read (datamodel bumps) into
+  `revertR_extra` (11/11 passed); the four affected vet tests then pass.
+  Also re-checked by hand on the re-run setups (spatial flexure of HIRES
+  Q1009, ESI Ech_2x1, DEIMOS 830G_LVM_8400; FIRE_Echelle orders).
+- `arcfit_pr_metrics.py develop revertR cmp_revertR`, then the new
+  `scripts/arcfit/arcfit_revert_compare.py` → `cmp_revertR/summary.txt`.
+- Found that develop's revert of #2228 (8b26e1804) changes the FWHM map
+  between the baseline and the merged code; demonstrated on the X-Shooter
+  `VIS_1x1` arc.  Raised as **Q22**.
+- Report: §5 written, §0 "Validation" filled, Appendix C updated.
+
+
+### 2026-12-04 ("Revert to CurveFit?" item 6 — wavecal-only rebuild with both codes; Q23)
+
+- Q22 answered: rebuild only the wavelength calibrations.  New worktrees
+  `worktrees/wc_develop` (develop acdf11f82) and `worktrees/wc_R`
+  (`speed_up_arcfit` 4818f1836).  `pypeit/pkg/version.py` was copied in,
+  because it is generated at install time.
+- New `scripts/arcfit/arcfit_wavecal_rebuild.py`.  It copies the .pypeit file
+  into OUT, symlinks the stored Bias/Dark/Arc/Tiltimg files, and copies the
+  Slits file.  It runs the `Calibrations` steps before `wv_calib` (loaded
+  from disk), then `get_wv_calib(force='remake')` with QA off, and times
+  each call.
+- Problems found while writing it:
+  - (1) A loaded calibration frame takes its `calib_dir` from its FITS
+    header.  The first DEIMOS test therefore wrote
+    `WaveCalib_B_0_DET02.fits` into `REDUX_OUT_PR/revertR/keck_deimos/1200G_M_5500`.
+    That write came from the R code, and the file is identical to the original
+    (RMS and line counts of all 13 slits checked).  I removed the stray .par
+    file.  The driver now redirects `msarc`/`slits.calib_dir` to OUT and
+    raises if the stored WaveCalib changes.  The run script makes the source
+    setups read-only for the duration of the run.
+  - (2) Three setups (`p200_ngps_{i,r}/1.5_2x3`,
+    `shane_kast_blue/600_4310_d55`) are reduced in a
+    `<spec>_A/` subdirectory.  The driver now looks there too.
+  - (3) The copied Slits file kept its read-only mode, so echelle rewrites
+    failed.  The driver now uses `copyfile`.
+  - (4) The QA bug of Q23; the driver now runs in OUT with a `PNGs/` directory.
+- New `scripts/arcfit/arcfit_wavecal_rebuild.sh` (unit `wcal_rebuild2`,
+  12 in parallel): develop 09:51–10:08, R 10:08–10:25, 0 failures.  It then
+  ran `arcfit_pr_metrics.py` for `wcal_develop` vs `wcal_R` (`cmp_wcal`) and
+  for `revertR` vs `wcal_R` (`cmp_wcal_selfR`), then
+  `arcfit_revert_compare.py` → `cmp_wcal/summary.txt`.
+- The self-check differs only on Binospec IFU.  A second R rebuild of G270
+  is identical to the first, so the rebuild is deterministic; the stored
+  slits were re-saved after the flats.
+- Report: new §5.1, §5 pointer, §0 "Validation" rewritten, Appendix C.
+  Hourly checks by a session cron job (deleted at the end).

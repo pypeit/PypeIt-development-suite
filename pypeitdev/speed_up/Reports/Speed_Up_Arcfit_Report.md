@@ -75,7 +75,17 @@ with every intermediate number and decision, is `claude_prompts/speed_up/C.md`
   separates them from real wide-slit lines; a 2D saturation/bleed mask is
   proposed in a GitHub issue draft
   ([`Issue_arc_saturation_bleed.md`](Issue_arc_saturation_bleed.md)).
-- **Validation** (§5).  PENDING.
+- **Validation** (§5).  The 143 affected setups ran under R (211/211
+  tests passed).  The vet tests show no failure caused by R; four failures
+  come from mixing develop's older outputs into the merged tree
+  and all four pass once the five setups they read are re-run.
+  **Wavelength calibrations** (§5.1): rebuilt from the same stored arcs and
+  slits with current develop and with R, the floor changes the
+  identification of 12 of 2 483 slits/orders (about 5 better, 4 worse,
+  3 mixed).  The median RMS improves slightly (0.147 → 0.145 px), 2.3% fewer
+  lines are detected, and the wavelength calibration takes 1.5% longer.
+  (The 29 flips of the first comparison, §5, were mostly develop's revert of
+  #2228.)
 - **Known limitation** (§7).  Multislit `full_template` has no RMS or
   monotonicity safeguard, so any change to a line list can flip a fragile
   slit's identification without the pipeline flagging it.  Left to a
@@ -224,7 +234,174 @@ direction, and carrying it into `detect_lines`.
 
 ## 5. Dev-suite validation of R
 
-PENDING.
+**Run (Q21 = (a)).**
+- Setups: the 143 whose line lists the floor changes (§3): 141 regular
+  setups plus `QL_CALIB/keck_{mosfire,nires}_A`, which the QuickLook tests of
+  `keck_mosfire/{J_multi,Y_long}` and `keck_nires/ABpat_wstandard`
+  regenerate.
+- Tests: `pypeit_test reduce afterburn ql -t 1`.  `-s` matches setups by name,
+  so `lbt_mods2r/red_grating_longslit` also ran, as the namesake of
+  `lbt_mods1r/red_grating_longslit`; its output is not used.
+- Code: `speed_up_arcfit` 38dd4614a (R + floor parameters + `origin/develop`
+  3c861ba2a), from a detached worktree.  Output in `REDUX_OUT_PR/revertR`,
+  Nov 24 13:41 – Nov 26 10:13.
+- Vet tests: on `REDUX_OUT_PR/revertR_merged`, which links the re-run setups
+  to `revertR` and every other setup to the develop run
+  (`REDUX_OUT_PR/develop`, develop 90c41e1a9).
+
+**Results.**
+- **Reductions: 211/211 tests passed** (reduce, afterburn, QuickLook).
+- **Vet tests: 105 passed, 9 failed, 1 skipped, 3 xpassed.**  None of the
+  failures is caused by R:
+
+| vet test | cause | status |
+|---|---|---|
+| `test_specutils.py` (4 tests) | pre-existing; failed identically in the develop and Q18 runs | not R |
+| `test_scripts.py::test_show_2dspec` | ginga does not start in the headless run; failed in Q18 too | environment |
+| `test_echelles.py::test_gemini_gnirs_orders`, `test_magellan_fire_orders`; `test_flexure.py::test_spat_flexure_science`; `test_wavelengths.py::test_redoslits_kastr` | `PypeItDataModelError`: they read develop-90c41e1a9 files of setups that were not re-run (`Spec2DObj` 1.1.1, `FlatImages` 1.1.2), which the merged code (1.1.2, 1.2.0, bumped by develop) refuses to load | merged-tree artefact; **all 4 pass** after re-running the five setups they read (`gemini_gnirs_echelle/{10_LB_SXD,32_SB_SXD}`, `keck_lris_blue/multi_600_4000_d560_slitless`, `magellan_fire/FIRE_Long`, `shane_kast_red/600_5000_d46`; 11/11 tests passed) with the same code into `REDUX_OUT_PR/revertR_extra` |
+
+- `test_wavelengths.py::test_keck_hires`, which failed under the vectorized
+  fit (Q18), passes.  `vet_tests/test_arcfit.py` and every DEIMOS vet test
+  pass.
+- The dev-suite unit test `test_maskdesign_matching.py` passes (3/3).
+- Speed: the 191 tests that also ran one at a time in the vectorized run
+  (`arcfitBxa`) took **43.7 h under R and 42.7 h under B + cache (+2%)**,
+  consistent with the ~1.4% estimated in §2.  The develop run is not
+  comparable here (it ran four tests in parallel).
+
+**Wavelength calibrations against develop**
+(`arcfit_pr_metrics.py` then `arcfit_revert_compare.py`;
+`REDUX_OUT_PR/cmp_revertR/summary.txt`):
+- 2 655 slits/orders paired, 2 502 with a fit in both.  Two fits exist only
+  under R (GMOS `GS_HAM_B480_550` slit 0, UVES `860` B_1 slit 0) and one only
+  under develop (UVES `860` B_1 slit 11).
+- 996 have an identical final-fit line list and RMS.  The solution moves by
+  more than 0.1 px anywhere in the fitted range on 377, by more than 0.5 px
+  on 102, and by more than 5 px (a changed identification) on 29.
+- Median RMS 0.149 px (develop) → 0.146 px (R).  RMS rises by more than
+  0.05 px on 59 slits and falls by more than 0.05 px on 99.
+- Lines detected: 210 124 → 206 313 (−1.8%).  Final-fit lines:
+  139 144 → 138 563.
+
+The 29 changed identifications, judged by RMS and line count:
+- **Better under R (~14).**
+  - DEIMOS `600ZD_M_6500` MSC02 slit 20: develop's solution was broken
+    (RMS 21 px, coverage −58%); R gives 0.37 px with 83 lines.
+  - DEIMOS `900ZD_M_6000` slit 9: 0.48 → 0.068 px.
+  - GMOS `GN_E2V_MULTI_R400_600` slit 19: 1.08 → 0.36 px, 33 → 94 lines.
+  - Both DEIMOS `1200G_M_5500` slits.
+  - Most of the ~31 px flips of the 600ZD mosaics: more lines and equal or
+    lower RMS (e.g. MSC03 slit 2: 68 → 86 lines, 0.34 → 0.30 px).
+- **Worse under R (~8).**
+  - `apf_levy/bin2` orders 8 and 41: 0.05 → 0.10 and 0.05 → 0.21 px.
+  - `arc_tspec` slit 0: 0.09 → 0.46 px.
+  - OSIRIS `R1000RMOS` slit 6: 0.53 → 2.10 px, despite more lines.
+  - MOSFIRE `J_multi` slit 2: 0.57 → 0.95 px.
+  - Three small ones (600ZD MSC01 slit 4, LRIS red orig slit 15, LDSS3 slit 0).
+- **Mixed (~7):** RMS improves but coverage falls, or the reverse.
+
+These are the fragile `full_template` identifications of §7.  They flip in
+either direction whenever a line list changes.
+
+**Caveat: the develop baseline predates a develop change to the FWHM map.**
+The develop run used develop 90c41e1a9, in which `BuildWaveCalib` passed the
+user's `sigdetect` and `fwhm` to `autoid.map_fwhm` (#2228).  Develop
+reverted that (8b26e1804, #2241) before 3c861ba2a, so the merged code, like
+current develop, measures the FWHM map with `map_fwhm`'s defaults
+(`sigdetect = 10`, `fwhm = 5`).  The measured FWHM changes by more than 2% on
+37% of the slits and by more than 10% on 11%, and the FWHM feeds line
+detection and `full_template`.  Recomputed from the stored X-Shooter
+`VIS_1x1` arc, for example:
+
+| FWHM map of orders 0–7 (px) | values |
+|---|---|
+| baseline: `sigdetect = 5`, `fwhm = 8`, no floor | 10.36 9.80 9.65 9.87 9.78 9.66 9.78 9.66 |
+| current develop: defaults, no floor | 10.05 8.96 8.34 8.28 8.11 7.89 8.09 7.50 |
+| R: defaults + floor | 10.05 8.96 8.34 8.29 8.11 7.89 8.09 8.05 |
+
+The floor changes one order out of eight; develop's revert changes all of
+them.  The differences listed above therefore combine the floor with
+develop's revert, and cannot be attributed to the floor alone without a
+develop 3c861ba2a baseline on the same setups (Q22).  §5.1 provides that
+attribution for the wavelength calibration.
+
+### 5.1 Wavelength calibrations rebuilt with both codes (Q22)
+
+**Method** ("Revert to CurveFit?" item 6).  For each of the 141 setups,
+`arcfit_wavecal_rebuild.py` reloads the arc image and slits stored by the
+Q21 run (`REDUX_OUT_PR/revertR`) and rebuilds *only* the WaveCalib
+(`Calibrations` steps up to `wv_calib`, every earlier step loaded from disk,
+no QA).  It does this once with current develop (acdf11f82) and once with R
+(`speed_up_arcfit` 4818f1836, which merges acdf11f82), into
+`REDUX_OUT_PR/wcal_{develop,R}`.  Both codes therefore calibrate identical
+inputs, with the same `map_fwhm` settings, so every difference comes from
+the floor.
+- 167 calibrations (138 setups at the top level, 3 in a `pypeit_setup`
+  subdirectory) rebuilt under both codes, none failed.  Each pass took ~17 min
+  with 12 setups in parallel.
+- **Check:** R's rebuild reproduces the stored Q21 WaveCalib files exactly
+  (final-fit lines and RMS) on 2 425 of 2 483 slits/orders.  The other 58 are
+  all `mmt_binospec_ifu` `G270` and `G270_Sky`.  That spectrograph's fiber-flat
+  step re-saves the slits after the wavelength calibration (`calibrations.py`,
+  "Save slits too, in case they were tweaked"), so the stored Slits file is not
+  what the original WaveCalib saw.  The rebuild is deterministic (a second R
+  rebuild of G270 is identical), and both codes receive the same slits, so
+  the develop–R comparison is unaffected.
+- Not rebuilt: the WaveCalib files that the QuickLook tests make in
+  `QL_CALIB`, and MOSFIRE `J_multi` `A_0_DET01`, which has no stored arc.
+
+**Results** (`REDUX_OUT_PR/cmp_wcal/summary.txt`):
+- 2 633 slits/orders paired, 2 483 with a fit in both.  One order is fit
+  only under develop: UVES `860` B_1 order 11 (RMS 0.26 px, 38 lines).  Under
+  R it fails.
+- 1 826 have an identical final-fit line list and RMS.  The solution moves by
+  more than 0.1 px on 184, by more than 0.5 px on 56, and by more than 5 px
+  (a changed identification) on **12**.
+- Median RMS 0.147 px (develop) → 0.145 px (R).  RMS rises by more than
+  0.05 px on 27 slits and falls by more than 0.05 px on 56.
+- Lines detected: 209 456 → 204 695 (−2.3%).  Final-fit lines
+  138 327 → 137 448 (−0.6%; 1 454 lost, 575 gained).
+- **Measured FWHM:** changes by more than 10% on 38 slits (1.5%), against 11%
+  in the Q21 comparison.  The rest of that 11% was develop's revert of #2228.
+- **Speed:** the rebuilt wavelength calibrations total 9 957 s under develop
+  and 10 108 s under R (+1.5%).  Only one calibration changes by more than 20%.
+
+**The 12 changed identifications** (RMS in px / final-fit lines; coverage as
+in `pypeit_chk_wavecalib`):
+
+| slit/order | develop | R | verdict |
+|---|---|---|---|
+| GMOS `GN_HAM_B480` slit 0 (1 157 px) | 1.00 / 31, 57% | 0.12 / 10, 76% | better |
+| LDSS3 `VPH-RED_mos` slit 21 (1 070 px) | 3.15 / 24 | 0.17 / 10 | better |
+| DEIMOS `1200G_M_5500` slits 11, 2, 12 (19, 19, 5 px) | 0.24, 0.21, 0.23 | 0.19, 0.17, 0.22 | better (slit 2 coverage 94 → 88%) |
+| OSIRIS `R1000RMOS` DET01 slit 6 (511 px) | 1.68 / 27 | 2.10 / 19 | worse (both poor) |
+| `apf_levy/bin2` orders 8, 41 (11, 9 px) | 0.05 / 57, 0.05 / 35 | 0.10 / 47, 0.21 / 33 | worse |
+| GMOS `GS_HAM_B480_550` slit 0 (16 px) | 0.03 / 6, 90% | 0.00 / 5, 49% | worse (5-line fit) |
+| LDSS3 `VPH-RED_mos` slit 0 (36 px) | 0.74 / 22 | 0.86 / 22 | mixed, slightly worse |
+| LRIS red `multi_1200_9000_d680_1x2` slit 6 (33 px) | 0.54 / 9 | 0.55 / 12 | mixed |
+| OSIRIS `R1000RMOS` DET02 slit 2 (7 px) | 2.04 / 24 | 1.67 / 21 | mixed (both poor) |
+
+So the floor alone changes 12 identifications, about evenly in each
+direction (5 better, 4 worse, 3 mixed), all on the fragile `full_template`
+slits of §7 and two `apf_levy` orders.  **20 of the 29 flips in §5 were
+caused by develop's revert of #2228, not by R.**  These include the largest
+"better under R" cases there:
+- DEIMOS `600ZD_M_6500` MSC02 slit 20 and `900ZD_M_6000` slit 9: current
+  develop gets them right too (0.37 and 0.068 px, identical to R).
+- GMOS `GN_E2V` slit 19: current develop gives 0.46 px with 103 lines; R
+  gives 0.36 px.
+- `arc_tspec` slit 0: current develop gives 0.34 px; R gives 0.46 px.
+
+OSIRIS slit 6 is poor under both codes.  It was 0.53 px only in the old
+develop.
+
+**Side finding (pre-existing, not R).**
+`BuildWaveCalib.redo_echelle_orders` calls `autoid.arc_fit_qa` without
+checking `skip_QA` (`wavecalib.py`, the second `arc_fit_qa` call).  With QA
+off, it writes to `PNGs/` in the working directory and raises
+`FileNotFoundError` if that directory does not exist.  This hit 22 echelle
+calibrations (HIRES, UVES, HamSpec, NIRSPEC, X-Shooter NIR) in the first
+rebuild pass; the driver works around it (Q23).
 
 ## 6. Fixes from the develop comparison (Q18)
 
@@ -305,12 +482,11 @@ comparison) is kept as Appendix D for reference.  The code is in the
 | `pypeit/spectrographs/gemini_gnirs.py` | 32/mm echelle tilts `spec_order = [2, 4, 4, 4, 4, 4]` |
 | `pypeit/data/arc_lines/reid_arxiv/mmt_mmirs_{J_zJ,HK_zJ,K3000_Kspec}.fits` | one copy of the template instead of three |
 | `pypeit/tests/test_arc.py`, `pypeit/tests/test_flexure.py` | tests (Appendix B) |
-| `doc/releases/2.1.0dev.rst` | Functionality (floor; flexure speed-up), Instrument-specific (MMIRS, GNIRS), Testing, Under-the-hood (floor; `fit_arcspec` hardening; cache) |
+| `doc/releases/3.1.0dev.rst` | Functionality (floor; flexure speed-up), Instrument-specific (MMIRS, GNIRS), Testing, Under-the-hood (floor; `fit_arcspec` hardening; cache) |
 
-`fast_line_fit` and the vectorized-fit switches are gone.  On a rebase onto
-develop 90c41e1a9, develop's `test_map_fwhm_without_arc_lines_uses_configured_values`
-needs its mock `detect_lines` to accept `**kwargs` (done in the `revert`
-worktree).
+`fast_line_fit` and the vectorized-fit switches are gone.  `origin/develop`
+(3c861ba2a) is merged in (`38dd4614a`).  Develop has released 2.1.0dev as
+3.0.0, so the PR's release notes are in `3.1.0dev.rst`.
 
 **Dev suite (`dev_speed_up_C`):** `claude_prompts/speed_up/C.md`; this
 report, the companion comparison and the issue draft;
@@ -319,9 +495,12 @@ report, the companion comparison and the issue draft;
 
 ## Appendix B: tests
 
-`pytest pypeit/tests` (`pypeit14b`): **926 passed**, none failed, on
-`speed_up_arcfit` (revert `2a899824e` + the floor parameters, uncommitted);
-959 passed in the `revert` worktree (develop 90c41e1a9 + PR C).
+`pytest pypeit/tests` (`pypeit14b`) on `speed_up_arcfit` after merging
+`origin/develop` (`38dd4614a`): **1 114 passed, 1 failed**.  The failure,
+`test_display.py::test_plugin` ("Missing plugins: ['QLView']"), is in the
+environment, not the code: develop registers a new `QLView` ginga plugin in
+`pyproject.toml`, and the editable install's `pypeit.egg-info` predates it.
+Re-running `pip install -e .` refreshes it.  Before the merge: 926 passed.
 
 `pypeit/tests/test_arc.py` (10 tests):
 - `test_detect_lines`: Paranal sky, 3 307 lines with the floor (3 250–3 350),
@@ -355,8 +534,21 @@ interpreter and `PYPEIT_DEV` set:
 - `arcfit_revert_jump.py`, `arcfit_revert_resid.py`: the plateau cuts of §4;
 - `arcfit_revert_floor_suite.py`: lines the floor removes per develop
   WaveCalib file of the full suite (`REDUX_OUT_PR/develop`);
-- `arcfit_revert_run.sh`: the R dev-suite run (`REDUX_OUT_PR/revertR`) and
-  its vet tests;
+- `arcfit_revert_run.sh`: the first, DEIMOS-only R run (stopped; superseded);
+- `arcfit_revert_suite.sh`: the R dev-suite run of the 143 affected setups
+  (`REDUX_OUT_PR/revertR`), the merged tree `revertR_merged` and its vet
+  tests;
+- `arcfit_revert_extra.sh`: the re-run of the five setups whose develop
+  outputs the merged code cannot read (`REDUX_OUT_PR/revertR_extra`);
+- `arcfit_revert_compare.py`: summary of the wavelength-calibration
+  comparison (`arcfit_pr_metrics.py` output) of §5 and §5.1;
+- `arcfit_wavecal_rebuild.py`: rebuilds only the WaveCalib files of one
+  setup from its stored arcs and slits, with the PypeIt on `PYTHONPATH`
+  (§5.1);
+- `arcfit_wavecal_rebuild.sh`: runs it on the 141 setups with develop
+  (`worktrees/wc_develop`) and R (`worktrees/wc_R`), into
+  `REDUX_OUT_PR/wcal_{develop,R}`, then `arcfit_pr_metrics.py` for develop vs
+  R (`cmp_wcal`) and for the stored Q21 run vs the R rebuild (`cmp_wcal_selfR`);
 - the scripts of the vectorized-fit study are listed in Appendix D.18.
 
 ---
