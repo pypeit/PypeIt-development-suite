@@ -476,14 +476,19 @@ Please answer this question in the "Q&A/Speed" section below
 and pose any questions of your own if you have any.
 Use Opus 5.5. Log your work.
 
-
-99. **Docs.** 
+6. **Docs.** 
 Now that we are ready to issue a PR, please make a final pass on the PypeIt docs to
 ensure they are up to date and correct with the changes related to this PR.
 If you have any new questions, ask them in the "Q&A" section below.
 Use Opus 5.5. Log your work.
 
-100. **Issue PR**
+7. **Issue PR** Ok, I am going to issue PRs for this speedup, one per repository. 
+Please put drafts for the PRs in the "PR Conversation" section below describing what 
+was done and pointing at the main related reports.  I will then post them with the actual
+PRs on GitHub.
+Use Opus 5.5. Log your work.
+
+
 
 ## Revert to CurveFit?
 
@@ -529,7 +534,213 @@ Use Opus 5.5. Log your work.
    - Keep the floor out of the archive spectrum in `match_to_arxiv`.  Make that one line change and re-run the echelle spectrographs.  Just re-run the wavelengths, not the full reduction.  Then update the Report(s) accordingly
 Use Opus 5.5. Log your work.
 
+
+## PR Conversation
+
+*Drafts ("PR" item 7, Dec 4).  Branches: PypeIt `speed_up_arcfit` →
+`develop`; dev suite `dev_speed_up_C` → `develop`.  The report links assume
+the dev-suite branch keeps its name; see Q25 before posting.*
+
+### PypeIt
+
+**Title:** Faster spectral flexure; reject sub-resolution arc "lines"
+
+This PR comes from a profiling study of a serial Keck/DEIMOS reduction.  It
+makes two changes to the line detection and fitting, and two
+instrument-specific fixes found while validating them on the full dev suite.
+
+**1. Spectral flexure: measure the archived sky FWHM only once**
+- `flexure.get_archive_spectrum` measured the FWHM of the *same* archived sky
+  spectrum for every slit and science frame.  In a serial DEIMOS 600ZD run
+  that was 170 calls and ~800 s.
+- It is now measured once per sky file and process
+  (`flexure._archive_sky_fwhm`, `functools.lru_cache`).  The results are
+  bit-identical.
+- Estimated saving: **~7.6%** of that reduction.
+
+**2. A median-width floor in `arc.detect_lines`**
+- New behavior: detected lines whose Gaussian σ is less than
+  `min_frac_med_width` (default 0.5) times the median σ of the lines in the
+  same spectrum are rejected.  The cut is skipped for spectra with fewer than
+  `min_nlines_med_width` (5) lines.
+- Arc lines share the instrumental profile.  Much narrower features (hot
+  pixels, cosmic rays, noise spikes) were kept until now whenever
+  `curve_fit` converged on them, and a few entered final wavelength fits.
+- Both settings are new user parameters, `[calibrations][wavelengths]
+  min_frac_med_width` and `min_nlines_med_width`.  They are passed to the
+  line detection of the wavelength calibration and the tilts; 0 disables the
+  cut.
+- The cut is **off** for:
+  - peaks that are not arc lines: slit edges, object profiles and
+    cross-correlation peaks;
+  - the synthetic arc that `full_template`/`reidentify` cross-correlate;
+  - the archived arc that `match_to_arxiv` matches against when it
+    re-identifies failed echelle orders.
+
+**3. `fit_arcspec` hardening.**  Fit windows with non-finite pixels are
+skipped instead of raising.  Fits with non-finite parameters return the −999
+sentinel instead of NaN, which slipped past `flexure.py`'s `== -999` check.
+
+**4. Instrument fixes**
+- **MMT/MMIRS:** the `J_zJ`, `HK_zJ` and `K3000_Kspec` `reid_arxiv` templates
+  held three identical copies of the spectrum.  That gave an exact tie in the
+  `full_template` cross-correlation, and one `J_zJ` slit went from RMS 23 px
+  to 0.11 px once fixed.
+- **Gemini/GNIRS 32/mm SXD:** the order-8 tilts now use `spec_order = 2`.
+  The 4th-order fit could curl by tens of pixels at the blue end.
+
+**What it changes in the results**
+
+Wavelength calibrations were rebuilt from identical stored arcs and slits
+with `develop` and with this branch, over the 141 affected dev-suite setups
+(2 483 slits/orders):
+- 2.3% fewer lines are detected; final-fit lines change by −0.6%.
+- Median RMS goes from 0.147 to 0.145 px.
+- 12 identifications change: about 5 better, 4 worse and 3 mixed.  All are
+  fragile `full_template` slits or undersampled APF orders.
+- None of the "worse" cases changes a reduced data product (details in the
+  "worse" report below).
+- Undersampled data can lose real lines to the floor.  There,
+  `min_frac_med_width = 0.3` restores the develop solutions; it is set in the
+  dev suite's `apf_levy_bin2` test file and described in a new docs section.
+
+**Not breaking** (per `doc/installing.rst`): new parameters and changed
+results only; no datamodel, input-format or script change.
+
+**Testing**
+- `pytest pypeit/tests`: all pass except `test_display.py::test_plugin`, which
+  fails only in a stale editable install.  New tests:
+  - `test_arc.py`: `fit_arcspec` recovery and edge cases; the floor rejects
+    spikes but no arc line; the floor parameters;
+  - `test_flexure.py`: the sky-FWHM cache.
+- Dev suite: the 143 affected setups ran on this branch, and all 211 tests
+  passed.  The vet tests show no failure caused by this PR.
+- Companion dev-suite PR: [link], with the new `vet_tests/test_arcfit.py`.
+
+**Docs:**
+- `doc/releases/3.1.0dev.rst`;
+- `doc/pypeit_par.rst` (the 2 new parameters);
+- `doc/calibrations/wave_calib.rst`, new "Minimum line width" section.
+
+**Reports** (dev suite):
+- [Main report](https://github.com/pypeit/PypeIt-development-suite/blob/dev_speed_up_C/pypeitdev/speed_up/Reports/Speed_Up_Arcfit_Report.md): the changes, speed, the
+  floor, the validation (§5, §5.1, §5.2);
+- [Dev-suite comparison](https://github.com/pypeit/PypeIt-development-suite/blob/dev_speed_up_C/pypeitdev/speed_up/Reports/Speed_Up_Arcfit_DevSuite_Comparison.md):
+  metrics and figures from the first full-suite comparison;
+- ["Worse" cases](https://github.com/pypeit/PypeIt-development-suite/blob/dev_speed_up_C/pypeitdev/speed_up/Reports/Speed_Up_Arcfit_DevSuite_Comparison_Worse.md): the four
+  identifications that got worse, and why none is consequential.
+
+**Follow-ups, not in this PR:**
+- an RMS/monotonicity safeguard for multislit `full_template` (report §7);
+- a 2D saturation/bleed mask for arcs
+  ([issue draft](https://github.com/pypeit/PypeIt-development-suite/blob/dev_speed_up_C/pypeitdev/speed_up/Reports/Issue_arc_saturation_bleed.md));
+- rejecting wavelength fits with as many lines as free parameters (the
+  "worse" report, §3);
+- `redo_echelle_orders` writes QA even when QA is off.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+### PypeIt-development-suite
+
+**Title:** Dev-suite support and reports for the arc-line speed-up (PypeIt PR [link])
+
+Companion to PypeIt PR [link], and to be merged with it, because
+`vet_tests/test_arcfit.py` reads the new `min_frac_med_width` parameter.
+
+**Tests**
+- **New `vet_tests/test_arcfit.py`:**
+  - no line in a final wavelength fit is far below the median-width floor
+    (read from each reduction's `.par` file);
+  - Keck/DEIMOS `830G_L_8100` keeps RMS < 0.1 px and no duplicate
+    identification.  Sub-resolution spikes degraded this setup when they
+    were let through.
+- **`unit_tests/test_maskdesign_matching.py::test_add_missing_slits`** finds
+  the traces to remove and recover by their position, not their index.  The
+  index of a given edge depends on how many spurious edges are detected.
+- **`pypeit_files/apf_levy_bin2.pypeit`:** `min_frac_med_width = 0.3`.
+  The APF ThAr lines are undersampled (FWHM ≈ 1.5 px), and at 0.5 the floor
+  removed real lines, worsening two 1D order fits.
+
+**Reports and scripts** (`pypeitdev/speed_up/`)
+- `Reports/`:
+  - [`Speed_Up_Arcfit_Report.md`](https://github.com/pypeit/PypeIt-development-suite/blob/dev_speed_up_C/pypeitdev/speed_up/Reports/Speed_Up_Arcfit_Report.md), the main
+    report;
+  - [`Speed_Up_Arcfit_DevSuite_Comparison.md`](https://github.com/pypeit/PypeIt-development-suite/blob/dev_speed_up_C/pypeitdev/speed_up/Reports/Speed_Up_Arcfit_DevSuite_Comparison.md);
+  - [`Speed_Up_Arcfit_DevSuite_Comparison_Worse.md`](https://github.com/pypeit/PypeIt-development-suite/blob/dev_speed_up_C/pypeitdev/speed_up/Reports/Speed_Up_Arcfit_DevSuite_Comparison_Worse.md);
+  - [`Issue_arc_saturation_bleed.md`](https://github.com/pypeit/PypeIt-development-suite/blob/dev_speed_up_C/pypeitdev/speed_up/Reports/Issue_arc_saturation_bleed.md),
+    an issue draft;
+  - their figures.
+- `scripts/arcfit/`: everything needed to reproduce the reports.  This
+  includes the wavelength-calibration-only rebuild
+  (`arcfit_wavecal_rebuild.{py,sh}`), which re-runs only `WaveCalib` from
+  a reduction's stored arcs and slits with any PypeIt on `PYTHONPATH`.  It
+  is useful for A/B tests of wavelength-calibration changes (~17 min for the
+  141 setups).  The scripts of the vectorized-fit study, which was evaluated
+  and not adopted (report Appendix D), are kept for the record.
+- `claude_prompts/speed_up/C.md`: the work log and Q&A of this study.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
 ## Q&A
+
+### PR
+
+**Q25 — Two dev-suite items to fix before posting the PRs ("PR" item 7).**
+1. **`vet_tests/test_wavelengths.py::test_gmos` tolerance is stale.**  Its
+   GS_HAM_R150_869 RMS limit was raised from 0.25 to 0.30 px, with a comment
+   blaming "the fast arc-line fit (PR C)".  That fit is not in the PR.  Under
+   the shipped code the RMS is **0.194 px** (develop: 0.234 px; `revertR` and
+   `wcal_R`).  Recommendation: restore 0.25 and drop the comment; the draft
+   above does not mention it.
+2. **15 report figures are not in git.**  The dev suite's `.gitignore` has
+   `*.png`; the earlier figures were added with `git add -f`.  Missing
+   (2.2 MB):
+   - `figures/arcfit/worse_{apf,gmos,osiris,uves}.png`;
+   - `figures/pr_compare_bxa/{dlambda,fwhm,nlin_cov,rms,rms_vs_dlambda,tcent}.png`;
+   - `figures/q17/q17_{gnirs_fwhm,gnirs_tilts,ldss3,maskdesign,mmirs}.png`.
+
+   Without them the linked reports show broken images.  Recommendation:
+   `git add -f pypeitdev/speed_up/Reports/figures/{arcfit/worse_*,pr_compare_bxa/*,q17/*}.png`.
+
+Also: the PypeIt draft has `[link]` placeholders for the cross-references
+between the two PRs.
+
+>A. I have done these
+
+### Docs
+
+**Status after "PR" item 6 (Dec 4): final docs pass.**  No questions.
+Checked against `speed_up_arcfit` c8e3e1361 (diff from develop acdf11f82):
+- **New user doc:** `doc/calibrations/wave_calib.rst`, "Items to Modify" →
+  new section "Minimum line width" (label `wvcalib-min-width`).  It explains
+  the floor, the two parameters, and when to lower it (undersampled lines,
+  FWHM ≲ 2 binned px, e.g. `min_frac_med_width = 0.3`).  Previously no user
+  page mentioned the floor.
+- **Release notes** (`doc/releases/3.1.0dev.rst`):
+  - new "Documentation Updates" entry for that section;
+  - the Functionality bullet now links to it;
+  - corrected "nearly all outside the final wavelength fits" to "most of them
+    outside": 681 of the 5 163 removed lines were in final fits (report §3).
+  - No breaking change by the `doc/installing.rst` definition: new
+    parameters and changed results only; no datamodel, input-format or
+    script change.  "Breaking Changes" stays a placeholder.
+- **Parameter tables:** `doc/scripts/build_par_rst.py` re-run;
+  `doc/pypeit_par.rst` unchanged (already current, incl. both new
+  parameters).
+- **Docstrings** of every changed function (`arc.detect_lines`,
+  `fit_arcspec`, `flexure._archive_sky_fwhm`/`get_archive_spectrum`,
+  `wvutils.med_width_kwargs`/`arc_lines_from_spec`/`get_xcorr_arc`,
+  `autoid.match_to_arxiv` etc., `tracewave.tilts_find_lines`) match the
+  code; no leftover reference to the vectorized fit (`fast_line_fit`,
+  `ARCFIT_*`, `arcfit_options`) anywhere in the code or `doc/`.
+- **Instrument pages:** `spectrographs/mmt_mmirs.rst` and
+  `gemini_gnirs.rst` do not describe the templates' copies or the tilt
+  order; nothing to change.
+- **Build:** `make htmlonly` with `-aE` (all API pages re-read): 0 warnings
+  in `sphinx_warnings.out`; both new cross-references resolve.
+- Left as is: `WavelengthSolutionPar.validate` raises `ValueError`, the
+  convention of `pypeitpar.py` (60 uses).  Uncommitted: `wave_calib.rst`,
+  `3.1.0dev.rst`.
 
 ### Revert?
 
@@ -3507,3 +3718,29 @@ Model: Opus 5.5.
   fits per order (UVES 860 all 34 orders; APF all 55).
 - Report §0, §1 table, new §5.2, §5.1 pointer, Appendices A and C; "worse"
   report: update notes in the bottom line, §1 and §4.
+
+### 2026-12-04 ("PR" item 6 — final docs pass)
+
+- Reviewed the PR diff (c8e3e1361 vs acdf11f82): release notes, parameter
+  table, docstrings, user docs, instrument pages.
+- Added `doc/calibrations/wave_calib.rst` "Minimum line width"
+  (`wvcalib-min-width`); release notes: Documentation Updates entry, link
+  from the Functionality bullet, "nearly all" → "most" (681/5 163 removed
+  lines were in final fits).
+- `build_par_rst.py`: no change.  `make htmlonly` (full `-aE` rebuild):
+  0 warnings.
+- Status note in Q&A/Docs.  PypeIt edits uncommitted.
+
+### 2026-12-04 ("PR" item 7 — PR drafts; Q25)
+
+- Read the final diffs: PypeIt `speed_up_arcfit` f579218d8 vs develop
+  acdf11f82; dev suite `dev_speed_up_C` 7f880daf vs merge base 4ad817c7.
+  Neither repo has a PR template.
+- Drafts written in "PR Conversation" (PypeIt, dev suite), linking the main,
+  comparison and "worse" reports and the saturation issue draft.
+- Checks for Q25:
+  - GS_HAM_R150_869 `LTT7379_0_MSC01` RMS: develop 0.234 px, R 0.194 px, so
+    the 0.30 px tolerance is not needed;
+  - 22 figure links in the four reports, 15 untracked (`*.png` in
+    `.gitignore`).
+- Nothing changed in either repository's code.
