@@ -524,6 +524,11 @@ I wish to understand if any of these are really consequential.
 Also, I have answered Q23.
 Use Opus 5.5. Log your work.
 
+8. Given your Report, let us make these additinal changes to the code:
+   - Set `min_frac_med_width=0.3` for the apf_levy spectrograph for bin2.  Let's just do that by editing its PypeIt test file
+   - Keep the floor out of the archive spectrum in `match_to_arxiv`.  Make that one line change and re-run the echelle spectrographs.  Just re-run the wavelengths, not the full reduction.  Then update the Report(s) accordingly
+Use Opus 5.5. Log your work.
+
 ## Q&A
 
 ### Revert?
@@ -861,6 +866,72 @@ My recommendation: (b).  It is unrelated to the arc fitting, and a bug fix
 belongs on `release`.
 
 >A. Agreed, we will leave it for later
+
+**Status after "Revert to CurveFit?" item 7 (Dec 4).**  The brief report is
+`Reports/Speed_Up_Arcfit_DevSuite_Comparison_Worse.md` (4 figures,
+`figures/arcfit/worse_*.png`).  Q23 noted: the QA bug is left for later.
+**None of the four "worse" cases changes a reduced data product because of R:**
+- `apf_levy/bin2` orders 114 and 81: R's 1D fits are off at the blue end by
+  up to 11–14 px.  The 2D echelle fit, which the reduction uses, is the same
+  to 0.016 px in every order.  But the floor did remove 4 *real* ThAr lines
+  here, because the data are undersampled (FWHM 1.5 px).
+- OSIRIS slit 315: the arc is smeared.  Develop, R and the old develop give
+  three different wrong solutions (sky cross-correlation ≈ 0 for all of
+  them, against 0.4–0.5 for the neighbors).  The slit is `BADSKYSUB` in every
+  run, so nothing is extracted.
+- GMOS `GS_HAM_B480_550` slit 44: an edge sliver with no arc lines.  Develop
+  (6 hot pixels/chip-gap edges) and R (5, exact fit) both report a junk
+  solution, and a junk object is extracted under both.  The old develop
+  correctly failed it.  This is independent of the PR.
+
+The one consequential case is outside the four: UVES `860` order 81 is
+masked under R, so it is not extracted (Q24).
+
+**Q24 — UVES `860` order 81 is lost under R.**  Both codes fail it on the
+first pass.
+- In `redo_echelle_orders`, `match_to_arxiv` finds 6 lines under develop
+  (barely enough; the refit is then wrong by up to 165 px in 1D).  Under R it
+  finds 0, so the order is masked.
+- The 2D fits agree to 0.18 px there, so the wavelength scale exists under
+  R; only the 1D refit fails.
+- The floor removes nothing from the order's own arc.  But `match_to_arxiv`
+  also applies it to the archive spectrum, which is a clean template, like
+  the synthetic cross-correlation arc we already exempted.
+
+Options:
+- (a) Exempt the archive spectrum in `match_to_arxiv` from the floor
+  (one line), then re-run the echelle setups' wavelength rebuild to check
+  that order 81 comes back and nothing else changes (~20 min).
+- (b) Make `redo_echelle_orders` keep an order the 2D fit covers when the
+  refit fails.  That is a behavior change for develop too, so a separate PR.
+- (c) Accept the loss.
+
+My recommendation: (a), because it is consistent with the existing exemption
+for the synthetic arc.  Whether it actually recovers order 81 still needs the
+test.
+
+**Status after "Revert to CurveFit?" item 8 (Dec 4).**  Both changes made
+(report §5.2; "worse" report updated):
+- PypeIt (`speed_up_arcfit`, uncommitted): `autoid.match_to_arxiv` detects
+  the archived arc's lines with `min_frac_med_width=0.` (comment and
+  docstring); release note (Under-the-hood) extended.  `pytest pypeit/tests`:
+  1 120 passed, 1 failed (`test_plugin`, the environment).
+- Dev suite: `pypeit_files/apf_levy_bin2.pypeit` sets
+  `[calibrations][wavelengths] min_frac_med_width = 0.3`.
+- Echelle re-run (wavelengths only; 50 setups, 52 calibrations, 1 386
+  orders; ~11 min; none failed):
+  - R → R2 changes exactly one order: **UVES `860` order 81 is fit again**
+    (35 lines, RMS 0.71 px) and so is extracted again.  Its 1D fit is junk
+    (it turns over), as develop's was (off by 165 px); the 2D fit, which the
+    reduction uses, agrees with develop's to 0.09 px there.  The extra lines
+    improve the setup's 2D fit in the reddest orders, which are poorly
+    constrained under every code (pre-existing).
+  - APF bin2 at 0.3: orders 114 and 81 are back to develop's solution; the
+    floor removes 110 detections instead of 279; no order's RMS is worse than
+    develop's by more than 0.02 px.
+- Note: only the test file has 0.3.  APF users still get 0.5 unless
+  `apf_levy` gets that default in its spectrograph class (a one-line change
+  in `default_pypeit_par`), if you want it.
 
 
 ### Speed
@@ -3374,3 +3445,65 @@ Model: Opus 5.5.
   slits were re-saved after the flats.
 - Report: new §5.1, §5 pointer, §0 "Validation" rewritten, Appendix C.
   Hourly checks by a session cron job (deleted at the end).
+
+### 2026-12-04 ("Revert to CurveFit?" item 7 — the four "worse" cases; Q24)
+
+- Q23 answered (b): the QA bug is left for later.
+- Cases (from report §5.1): `apf_levy/bin2` orders 114 and 81, OSIRIS
+  `R1000RMOS` DET01 slit 315, GMOS `GS_HAM_B480_550` slit 44.  Inputs:
+  `wcal_develop`, `wcal_R` and the old develop run (`REDUX_OUT_PR/develop`).
+- Checks done (inline Python, `pypeit14b`, `PYTHONPATH=worktrees/wc_R`):
+  - APF:
+    - re-ran `detect_lines` with and without the floor (7 and 6 detections
+      removed; 4 of them real lines with residual < 0.1 px in develop's
+      final fit);
+    - 1D residuals (R's blue-end lines rejected, +2 to +9 px);
+    - 2D-fit difference between the codes over all 55 orders: at most 0.016 px.
+  - OSIRIS and GMOS:
+    - slit flags in both runs' spec2d (OSIRIS 315 `BADSKYSUB` in both; GMOS
+      44 `BADWVCALIB` in old develop, clean in R);
+    - objects in the spec1d files;
+    - cross-correlation of the science-frame sky along the slit center with
+      the Paranal archive sky.  Not usable for GMOS B480, whose sky is too
+      faint (cc ≈ 0.05 even in good slits).  For OSIRIS it gives 0.4–0.5 for
+      the neighbors and ≈ 0 for all three slit-315 solutions;
+    - arc plots against the neighbors (GMOS 44: no arc lines at all;
+      OSIRIS 315: smeared, multi-peaked lines).
+  - Multislit `full_template` keeps fits above the RMS threshold (no
+    safeguard): `wavecalib.py` 800–813.
+- UVES `860` order 81 (fit only under develop):
+  - instrumented `match_to_arxiv` in a rebuild of the setup under both codes
+    (`scratchpad/uves_dbg.py`): 6 matches under develop, 0 under R; the floor
+    removes nothing from the order's own arc;
+  - develop's 1D fit is off by up to 165 px from its 2D fit; the 2D fits of
+    the two codes agree to 0.18 px;
+  - spec1d: old develop 32 orders, R 31 (81 missing).  Raised as **Q24**.
+- New `scripts/arcfit/arcfit_worse_figs.py` →
+  `Reports/figures/arcfit/worse_{apf,osiris,gmos,uves}.png`.
+- New `Reports/Speed_Up_Arcfit_DevSuite_Comparison_Worse.md`; main report
+  §5.1 now points to it.
+
+### 2026-12-04 ("Revert to CurveFit?" item 8 — archive arc exempt in `match_to_arxiv`; APF 0.3; echelle re-run)
+
+- `pypeit/core/wavecal/autoid.py`: `match_to_arxiv` calls
+  `arc_lines_from_spec(spec_arxiv, ..., min_frac_med_width=0.)`; docstring of
+  `min_frac_med_width` says it applies only to `spec`.
+  `doc/releases/3.1.0dev.rst` Under-the-hood bullet extended.  Main checkout
+  (`speed_up_arcfit` 4818f1836 + diff), uncommitted.
+- `pytest pypeit/tests`: 1 120 passed, 1 failed (`test_display.py::test_plugin`,
+  known environment issue).
+- `pypeit_files/apf_levy_bin2.pypeit`: `[calibrations] [[wavelengths]]
+  min_frac_med_width = 0.3`.
+- `arcfit_wavecal_rebuild.py`: new optional `ARCFIT_PFILE_DIR` (use an edited
+  `.pypeit` file of the same name, keeping the stored run's raw-data paths).
+- New `scripts/arcfit/arcfit_wavecal_rebuild_echelle.sh`; echelle setups
+  listed in `REDUX_OUT_PR/wcal_echelle_setups.txt` (50: pypeline `Echelle`,
+  incl. X-Shooter).  Run as systemd unit `wcal_rebuild_echelle`
+  14:29–14:44: `wcal_R2` (R2 code, stored .pypeit files), `wcal_R2_apf03`
+  (APF bin2 with the edited file), then `cmp_wcal_R2` (R vs R2) and
+  `cmp_wcal_devR2` (develop vs R2).  0 failures.
+- Results: R vs R2 differ only in UVES `860` B_1 order 81 (now fit); APF
+  bin2 at 0.3 recovers develop's orders 114 and 81.  Checked the 1D and 2D
+  fits per order (UVES 860 all 34 orders; APF all 55).
+- Report §0, §1 table, new §5.2, §5.1 pointer, Appendices A and C; "worse"
+  report: update notes in the bottom line, §1 and §4.

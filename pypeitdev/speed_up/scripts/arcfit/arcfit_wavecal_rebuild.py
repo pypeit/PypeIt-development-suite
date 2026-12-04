@@ -19,6 +19,8 @@ top of the setup directory or, for setups reduced via pypeit_setup, in its
     (stop_at_step='wv_calib' forces the remake); get_slits resets the slit
     mask to mask_init, as in a fresh run.  No QA is written.
 The time of each get_wv_calib call goes to OUT/<setup>/wavecal_times.txt.
+If ARCFIT_PFILE_DIR is set, a .pypeit file of the same name there replaces
+the stored run's copy (keeping its raw-data paths); see _copy_pfile.
 
 So both codes calibrate the very same arc images and slits; differences in
 the WaveCalib files are due to the wavelength-calibration code alone (line
@@ -63,6 +65,31 @@ def _link_calibs(src_cal, out_cal):
             shutil.copyfile(f, out_cal / name)
 
 
+def _copy_pfile(src_pfile, pfile):
+    """
+    Copy the .pypeit file of the stored run to pfile.  If the environment
+    variable ARCFIT_PFILE_DIR names a directory (e.g. the dev suite's
+    pypeit_files) holding a file of the same name, that file is used instead,
+    so edited user parameters take effect, but with the raw-data "path" lines
+    of the stored run's copy.
+    """
+    pdir = os.environ.get('ARCFIT_PFILE_DIR')
+    alt = None if pdir is None else Path(pdir) / src_pfile.name
+    if alt is None or not alt.exists():
+        shutil.copyfile(src_pfile, pfile)
+        return
+    paths = [line for line in src_pfile.read_text().splitlines()
+             if line.strip().startswith('path ')]
+    lines = alt.read_text().splitlines()
+    ipath = [i for i, line in enumerate(lines) if line.strip().startswith('path ')]
+    if len(ipath) != len(paths):
+        raise ValueError(f'{alt}: {len(ipath)} path lines, {src_pfile}: {len(paths)}')
+    for i, line in zip(ipath, paths):
+        lines[i] = line
+    pfile.write_text('\n'.join(lines) + '\n')
+    print(f'{pfile.name}: parameters from {alt}', flush=True)
+
+
 def _run_dirs(src_setup):
     """
     The reduction directories of a setup: the setup directory itself and, for
@@ -94,7 +121,7 @@ def rebuild_dir(src_setup, out_setup, setup, times):
     for src_pfile in sorted(src_setup.glob('*.pypeit')):
         # PypeIt writes the .par and .calib files next to the .pypeit file
         pfile = out_setup / src_pfile.name
-        shutil.copyfile(src_pfile, pfile)
+        _copy_pfile(src_pfile, pfile)
         pypeIt = PypeIt(str(pfile), reuse_calibs=True, redux_path=str(out_setup),
                         calib_only=True)
         par = pypeIt.par

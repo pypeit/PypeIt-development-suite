@@ -52,8 +52,10 @@ with every intermediate number and decision, is `claude_prompts/speed_up/C.md`
      Develop had no lower bound on σ, so single hot pixels, cosmic rays and
      noise spikes were kept whenever `curve_fit` converged on them.  The floor
      is off for peaks that are not arc or sky lines (slit edges, object
-     profiles, cross-correlation peaks) and for the synthetic arc that
-     `full_template`/`reidentify` cross-correlate.
+     profiles, cross-correlation peaks), for the synthetic arc that
+     `full_template`/`reidentify` cross-correlate, and for the archived arc
+     that `match_to_arxiv` matches against when it re-identifies failed
+     echelle orders (§5.2).
   3. **Hardening of `fit_arcspec`.**  Windows with non-finite pixels are
      skipped instead of raising, and non-finite fits return −999 instead of
      NaN (which slipped past `flexure.py`'s `== -999` check).
@@ -85,7 +87,11 @@ with every intermediate number and decision, is `claude_prompts/speed_up/C.md`
   3 mixed).  The median RMS improves slightly (0.147 → 0.145 px), 2.3% fewer
   lines are detected, and the wavelength calibration takes 1.5% longer.
   (The 29 flips of the first comparison, §5, were mostly develop's revert of
-  #2228.)
+  #2228.)  None of the four "worse" cases changes a reduced data product
+  ([companion report](Speed_Up_Arcfit_DevSuite_Comparison_Worse.md)).
+  After the item-8 changes (§5.2), the one order R had lost (UVES `860`
+  order 81) is fit again.  With `min_frac_med_width = 0.3` in its test file,
+  `apf_levy/bin2` matches develop on its two "worse" orders.
 - **Known limitation** (§7).  Multislit `full_template` has no RMS or
   monotonicity safeguard, so any change to a line list can flip a fragile
   slit's identification without the pipeline flagging it.  Left to a
@@ -103,6 +109,7 @@ with every intermediate number and decision, is `claude_prompts/speed_up/C.md`
 | Floor parameters | `pypeit/par/pypeitpar.py`: `WavelengthSolutionPar.min_frac_med_width` (0.5, ≥ 0) and `min_nlines_med_width` (5, ≥ 1); `wvutils.med_width_kwargs(par)` | passed through `wvutils.arc_lines_from_spec`, `autoid.reidentify`, `match_to_arxiv`, `map_fwhm`, `measure_fwhm`, `full_template`, `echelle_wvcalib`, `ArchiveReid`, `HolyGrail`, `BuildWaveCalib`, `tracewave.tilts_find_lines` (via `BuildWaveTilts`) and `pypeit_identify`; spectral flexure's FWHM measurements use the function defaults |
 | Floor disabled for non-line peaks | `trace.peak_trace` (slit edges), `findobj_skymask.objs_in_slit` (objects), `flexure.spat_flexure_shift` and `wvutils.xcorr_shift` (cross-correlation peaks) | `min_frac_med_width=0`, as in develop |
 | Floor disabled for the synthetic arc | `wvutils.get_xcorr_arc` | `min_frac_med_width=0`: the synthetic arcs cross-correlated by `full_template` and `reidentify` are identical to develop's |
+| Floor disabled for the archived arc in `match_to_arxiv` | `pypeit/core/wavecal/autoid.py` | `min_frac_med_width=0` for `spec_arxiv` (the floor still applies to the observed arc); used by `redo_echelle_orders` (§5.2) |
 | `fit_arcspec` hardening | `pypeit/core/arc.py` | non-finite windows skipped; non-finite fits → −999; undefined covariance → `inf` |
 | MMIRS templates | `pypeit/data/arc_lines/reid_arxiv/mmt_mmirs_{J_zJ,HK_zJ,K3000_Kspec}.fits` | one copy instead of three (§6) |
 | GNIRS 32/mm tilts | `pypeit/spectrographs/gemini_gnirs.py` | `spec_order = [2, 4, 4, 4, 4, 4]` (§6) |
@@ -381,6 +388,12 @@ in `pypeit_chk_wavecalib`):
 | LRIS red `multi_1200_9000_d680_1x2` slit 6 (33 px) | 0.54 / 9 | 0.55 / 12 | mixed |
 | OSIRIS `R1000RMOS` DET02 slit 2 (7 px) | 2.04 / 24 | 1.67 / 21 | mixed (both poor) |
 
+The four "worse" cases are examined in
+[`Speed_Up_Arcfit_DevSuite_Comparison_Worse.md`](Speed_Up_Arcfit_DevSuite_Comparison_Worse.md).
+None of them changes a reduced data product because of R.  The one case
+that does is UVES `860` order 81, lost under R (Q24); the `match_to_arxiv`
+change of §5.2 recovers it.
+
 So the floor alone changes 12 identifications, about evenly in each
 direction (5 better, 4 worse, 3 mixed), all on the fragile `full_template`
 slits of §7 and two `apf_levy` orders.  **20 of the 29 flips in §5 were
@@ -402,6 +415,58 @@ off, it writes to `PNGs/` in the working directory and raises
 `FileNotFoundError` if that directory does not exist.  This hit 22 echelle
 calibrations (HIRES, UVES, HamSpec, NIRSPEC, X-Shooter NIR) in the first
 rebuild pass; the driver works around it (Q23).
+
+### 5.2 Follow-ups to the "worse" cases ("Revert to CurveFit?" item 8)
+
+Two changes, from the
+[companion report](Speed_Up_Arcfit_DevSuite_Comparison_Worse.md):
+- **Code (R2):** `autoid.match_to_arxiv` no longer applies the floor to the
+  archived arc spectrum, only to the observed one.  The archive is a clean
+  template, the same reasoning as for the synthetic arc of `get_xcorr_arc`.
+  `match_to_arxiv` is used only by `redo_echelle_orders`, which retries the
+  failed echelle orders.  `pytest pypeit/tests`: 1 120 passed, 1 failed
+  (`test_display.py::test_plugin`, the environment, Appendix B).
+- **Dev suite:** `pypeit_files/apf_levy_bin2.pypeit` sets
+  `[calibrations][wavelengths] min_frac_med_width = 0.3`.  These ThAr orders
+  are undersampled (FWHM ≈ 1.5 px), and at 0.5 the floor removed real lines.
+
+**Re-run.**  The wavelength calibrations of the 50 echelle setups (52
+calibrations, 1 386 orders) were rebuilt with R2 from the same stored arcs and
+slits as in §5.1 (`arcfit_wavecal_rebuild_echelle.sh`, ~11 min, none failed).
+
+**R → R2: exactly one order changes, UVES `860` B_1 order 81** (index 11).
+All other 1 385 orders have the same lines and RMS.
+- Under R2, the retry matches enough lines and the order is fit again, as
+  under develop: 35 lines, RMS 0.71 px (develop: 38 lines, 0.26 px).  It is
+  therefore extracted again, so UVES `860` is back to 32 orders.
+- **Its 1D fit is wrong under both codes.**  R2's turns over (a minimum near
+  pixel 2 000).  Develop's is off by up to 165 px.  Neither matters for the
+  reduction, which uses the 2D fit.  At order 81, R2's 2D fit agrees with
+  develop's to 0.09 px.
+- The retry also changes the 2D fit of the whole setup, because order 81's
+  lines now enter it.  It is better in the reddest orders, where all the 2D
+  fits are poorly constrained (orders 58–66; median line residual against the
+  2D fit, order 60: develop 4.3 px, R 2.9 px, R2 1.9 px; order 64:
+  1.6, 1.2, 1.0 px).  This weakness of the UVES `860` 2D fit predates the PR.
+- So develop vs R2 is the §5.1 comparison minus its only lost order.
+
+**`apf_levy/bin2` at `min_frac_med_width = 0.3`** (`wcal_R2_apf03`):
+
+| | develop | R (0.5) | R2 + 0.3 |
+|---|---|---|---|
+| order 114: lines / RMS (px) / max 1D − 2D (px) | 57 / 0.050 / 0.41 | 47 / 0.099 / 10.7 | 56 / 0.050 / 0.41 |
+| order 81 | 35 / 0.049 / 0.29 | 33 / 0.214 / 14.3 | 35 / 0.049 / 0.29 |
+| final-fit lines, all 55 orders | 2 454 | 2 310 | 2 396 |
+| detections removed by the floor (σ ≥ 5) | — | 279 | 110 |
+| max difference of the 2D fit from develop's | — | 0.016 px | 0.037 px |
+
+Both "worse" orders are back to develop's solution.  No order is worse than
+under develop by more than 0.02 px in RMS (order 68: 0.025 → 0.043 px, with
+27 lines instead of 25).  Order 106 is off by 8 px in 1D under all three
+(pre-existing).
+
+Only the test file was changed, not the `apf_levy` default parameters.
+Users reducing APF data with the default floor (0.5) get R's behavior.
 
 ## 6. Fixes from the develop comparison (Q18)
 
@@ -475,7 +540,7 @@ comparison) is kept as Appendix D for reference.  The code is in the
 |---|---|
 | `pypeit/core/arc.py` | `detect_lines(min_frac_med_width=0.5, min_nlines_med_width=5)` and the floor; `fit_arcspec` hardening |
 | `pypeit/par/pypeitpar.py`, `doc/pypeit_par.rst` | `WavelengthSolutionPar.min_frac_med_width`, `min_nlines_med_width` (validated) |
-| `pypeit/core/wavecal/autoid.py`, `pypeit/core/tracewave.py`, `pypeit/wavecalib.py`, `pypeit/wavetilts.py`, `pypeit/scripts/identify.py` | the two parameters threaded to every `detect_lines` call of the wavelength calibration and the tilts |
+| `pypeit/core/wavecal/autoid.py`, `pypeit/core/tracewave.py`, `pypeit/wavecalib.py`, `pypeit/wavetilts.py`, `pypeit/scripts/identify.py` | the two parameters threaded to every `detect_lines` call of the wavelength calibration and the tilts; `match_to_arxiv` does not apply the floor to the archived arc (§5.2) |
 | `pypeit/core/flexure.py` | `_archive_sky_fwhm` (`lru_cache`), used by `get_archive_spectrum`; `min_frac_med_width=0` for the slitmask cross-correlation peak |
 | `pypeit/core/trace.py`, `pypeit/core/findobj_skymask.py` | `min_frac_med_width=0` (slit-edge and object peaks) |
 | `pypeit/core/wavecal/wvutils.py` | `med_width_kwargs`; `arc_lines_from_spec` takes the two parameters; `get_xcorr_arc` and the `xcorr_shift` peak with `min_frac_med_width=0` |
@@ -489,7 +554,8 @@ comparison) is kept as Appendix D for reference.  The code is in the
 3.0.0, so the PR's release notes are in `3.1.0dev.rst`.
 
 **Dev suite (`dev_speed_up_C`):** `claude_prompts/speed_up/C.md`; this
-report, the companion comparison and the issue draft;
+report, the companion comparison, the "worse" report and the issue draft;
+`pypeit_files/apf_levy_bin2.pypeit` (`min_frac_med_width = 0.3`, §5.2);
 `pypeitdev/speed_up/scripts/arcfit/*`; `vet_tests/test_arcfit.py`;
 `unit_tests/test_maskdesign_matching.py`; `vet_tests/test_wavelengths.py`.
 
@@ -549,6 +615,13 @@ interpreter and `PYPEIT_DEV` set:
   (`worktrees/wc_develop`) and R (`worktrees/wc_R`), into
   `REDUX_OUT_PR/wcal_{develop,R}`, then `arcfit_pr_metrics.py` for develop vs
   R (`cmp_wcal`) and for the stored Q21 run vs the R rebuild (`cmp_wcal_selfR`);
+  `ARCFIT_PFILE_DIR` makes it use an edited `.pypeit` file (§5.2);
+- `arcfit_wavecal_rebuild_echelle.sh`: the same for the 50 echelle setups
+  with R2 (the `match_to_arxiv` change, main checkout) into
+  `REDUX_OUT_PR/wcal_R2`, and `apf_levy/bin2` with `min_frac_med_width = 0.3`
+  into `wcal_R2_apf03`; then `cmp_wcal_R2` (R vs R2) and `cmp_wcal_devR2`
+  (§5.2);
+- `arcfit_worse_figs.py`: the figures of the "worse" report;
 - the scripts of the vectorized-fit study are listed in Appendix D.18.
 
 ---
