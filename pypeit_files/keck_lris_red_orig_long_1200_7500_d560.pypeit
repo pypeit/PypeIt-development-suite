@@ -6,6 +6,12 @@
     spectrograph = keck_lris_red_orig
 [baseprocess]
     use_biasimage = False
+[flexure]
+    # The science frame (LR.20061121.58034) was taken in twilight, with the Sun
+    # 6.6 deg below the horizon.  Its sky is scattered sunlight, with no night-sky
+    # emission lines, so the spectral-flexure cross-correlation returns noise.
+    # The arc wavelengths alone are correct (solar lines agree to ~0.4 pixels).
+    spec_method = skip
 
 # Setup
 setup read

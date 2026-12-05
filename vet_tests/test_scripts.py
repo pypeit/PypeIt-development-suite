@@ -582,9 +582,17 @@ def test_rectify_2dspec(redux_out):
         assert hdr['CTYPE2'] == 'LINEAR', 'Wrong CTYPE2 value'
 
         # get wavelength array
+        # NOTE: The wavelength grid starts at floor(min(waveimg)) over all slit
+        # pixels, and its spacing is the median dispersion of the extracted
+        # objects, so the expected value depends on the tweaked slit edges.
+        # It changed when the flat field of closely packed slits was fixed
+        # (more right slit edges are tweaked), and again when CRPIX was fixed
+        # (the first pixel is CRPIX = 1, not 0).
         pix_arr = np.arange(hdr['NAXIS1']) - (hdr['CRPIX1'] - 1)
         wave_arr = hdr['CRVAL1'] + pix_arr * hdr['CDELT1']
-        assert np.isclose(wave_arr[4612], 8158.24, rtol=1e-4), 'Wavelength array derivation seems wrong'
+        assert np.isclose(wave_arr[0], hdr['WAVEMIN']), 'The first pixel should be at WAVEMIN'
+        assert np.isclose(wave_arr[-1], hdr['WAVEMAX']), 'The last pixel should be at WAVEMAX'
+        assert np.isclose(wave_arr[4612], 8158.93, rtol=1e-4), 'Wavelength array derivation seems wrong'
 
     # Clean up
     os.remove(_redux_out / out_file)
@@ -606,10 +614,12 @@ def test_rectify_2dspec(redux_out):
         assert hdr['CTYPE2'] == 'LAMBDA', 'CTYPE2 should be LAMBDA when not rotated'
         assert hdr['CTYPE1'] == 'LINEAR', 'CTYPE1 should be LINEAR when not rotated'
 
-        # get wavelength array
+        # get wavelength array (see the NOTE above)
         pix_arr = np.arange(hdr['NAXIS2']) - (hdr['CRPIX2'] - 1)
         wave_arr = hdr['CRVAL2'] + pix_arr * hdr['CDELT2']
-        assert np.isclose(wave_arr[4612], 8158.24, rtol=1e-4), 'Wavelength array derivation seems wrong'
+        assert np.isclose(wave_arr[0], hdr['WAVEMIN']), 'The first pixel should be at WAVEMIN'
+        assert np.isclose(wave_arr[-1], hdr['WAVEMAX']), 'The last pixel should be at WAVEMAX'
+        assert np.isclose(wave_arr[4612], 8158.93, rtol=1e-4), 'Wavelength array derivation seems wrong'
 
     # Clean up
     os.remove(_redux_out / out_file)
