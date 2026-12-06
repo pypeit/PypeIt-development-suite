@@ -1,0 +1,32 @@
+# VLT/FORS2 MXU (mask 922212, GRIS_300V, CHIP2).  Built from
+# pypeit_setup -s vlt_fors2 -c all; edited by hand as noted below.
+#
+# - No bias frames are included in the data set, so use_biasimage = False.
+# - The targets are too faint to be detected automatically.  Two manual
+#   apertures exercise the slit-mask object assignment: one at the center of
+#   slit 107 (named 922212_107_1524) and one 15 pixels off the center of slit
+#   111 (labeled SERENDIP).
+
+# User-defined execution parameters
+[rdx]
+    spectrograph = vlt_fors2
+[baseprocess]
+    use_biasimage = False
+
+# Setup
+setup read
+Setup A:
+  decker: '+922212'
+  detector: CHIP2
+  dispangle: 584.9
+  dispname: GRIS_300V
+setup end
+
+# Data block
+data read
+ path RAW_DATA/vlt_fors2/MXU
+    filename |                 frametype |         ra |     dec |    target |  dispname |  decker | binning |            mjd | airmass |  exptime | dispangle | detector | mode | calib |                            manual
+    arc.fits |                  arc,tilt |       None |    None | WAVE,LAMP | GRIS_300V | +922212 |     2,2 | 60713.46788924 |    None | 150.5223 |     584.9 |    CHIP2 |  MXU |     0 |
+   flat.fits | pixelflat,illumflat,trace |       None |    None | FLAT,LAMP | GRIS_300V | +922212 |     2,2 | 60713.46415925 |    None |   4.7628 |     584.9 |    CHIP2 |  MXU |     0 |
+science.fits |                   science | 157.649822 | 5.35059 |      MXU1 | GRIS_300V | +922212 |     2,2 | 60713.19976179 |   1.221 | 869.9983 |     584.9 |    CHIP2 |  MXU |     0 | 1:718.0:1000:3.0;1:865.0:1000:3.0
+data end

@@ -1030,10 +1030,145 @@ matched with a 0.2–0.3 px rms.
    branch, with a release-notes entry under bug fixes, or leave it for a
    separate PR?  It is a one-word change, but it lies outside
    `vlt_fors.py`.
+>A. Yes, fix this bug
 2. For the dev-suite `.pypeit` file (prompt 6), I propose the same two manual
    apertures as in `matched/`.  They exercise both the named-object and the
    `SERENDIP` branches.  Do you agree?  Alternatively, keep only the slit-107
    aperture.
+>A. Yes, I agree
+
+**Prompt 6 — Claude (Opus 5.5), 2026-12-06: dev-suite setup**
+
+New answers in Q&A/Development (prompt 5): fix the `cc_params_t` bug, and use
+both manual apertures in the dev-suite file.
+
+Changes:
+
+- **Bug fix, `pypeit/edgetrace.py`** (`EdgeTraceSet.get_slits`, line 5734).
+  The call to `_fill_design_table` now passes `self.cc_params_b,
+  self.cc_params_t` instead of `self.cc_params_b` twice.  On the MXU data the
+  design-table metadata are now:
+
+  | | offset | scale | rms |
+  |---|---|---|---|
+  | Left edges | −4.086 px (`MASKOFFL`) | 1.0030 (`MASKSCLL`) | 0.189 px (`MASKRMSL`) |
+  | Right edges | −2.741 px (`MASKOFFR`) | 1.0027 (`MASKSCLR`) | 0.280 px (`MASKRMSR`) |
+
+  The right-edge rms now matches the value reported in the log.
+  - Nothing in PypeIt or the dev-suite tests reads the right-edge keys,
+    except `coadd2d`, which sets them to 0.
+  - The release-notes entry (bug fixes) will be added with the others in
+    prompt 7.
+- **`PypeIt-development-suite/pypeit_files/vlt_fors2_mxu.pypeit`** (new).
+  This is the `matched/` file from prompt 5, with:
+  - a header comment explaining the hand edits;
+  - `use_biasimage = False`;
+  - the two manual apertures on the science row
+    (`1:718.0:1000:3.0;1:865.0:1000:3.0`);
+  - empty `manual` values on the arc and flat rows, to avoid the `None`
+    issue from prompt 5;
+  - a placeholder `path`, which the harness rewrites at run time.
+- **`PypeIt-development-suite/test_scripts/setups.py`**: added `'MXU'` to
+  `all_setups['vlt_fors2']`.  The raw data already follow the
+  `RAW_DATA/vlt_fors2/MXU` convention, so `_raw_data_dirs` is unchanged.
+  - The existing FORS2 setups use only the `reduce` test type: they have no
+    afterburn, QL or vet entries in `test_setups.py`.  So no other list
+    needs the MXU setup.
+  - There is no FORS2 load-image unit test, so none was added.
+
+**Verification:**
+
+- `./pypeit_test list` shows `vlt_fors2: 300I 600Z 300I_MOS 1200B 1200R 1400V
+  MXU`.
+- `./pypeit_test reduce -i vlt_fors2 -t 3`: **7/7 PASSED** in 6 min 42 s.
+  The report is `REDUX_OUT/vlt_fors2_mxu_dev/devsuite_reduce_report.txt`.
+  The six existing setups show no regressions from prompts 1–4 or from the
+  `edgetrace.py` fix.
+- The `REDUX_OUT/vlt_fors2/MXU` products match prompt 5:
+  - the nine slits have `maskdef_id` 120, 121, 109, 122, 123, 108, 107, 111
+    and 126;
+  - the `spec1d` objects are `922212_107_1524` (157.64720, 5.30505) and
+    `SERENDIP` (157.67543, 5.34779).
+- PypeIt unit tests: `test_vlt_fors2_mxu.py`, `test_spectrographs.py` and
+  `test_metadata.py`, 29 passed.
+- Dev-suite unit tests: `unit_tests/test_spectrographs.py`, 22 passed, and
+  `unit_tests/test_setups.py -k fors2`, 1 passed.
+
+No new questions.
+
+**Prompt 7 — Claude (Opus 5.5), 2026-12-06: documentation and release notes**
+
+There were no new answers in Q&A/Development since prompt 6.
+
+**One deviation from the prompt.**  The prompt asks for a **Breaking
+Changes** entry for the `mode` column.  Your answer to Development question 3
+(prompt 1b) was to list it as non-breaking.  I followed the answer: the
+entry is under "Instrument-specific Updates", with the wording proposed in
+1b.  I added one sentence noting that PypeIt files without `mode` remain
+valid.  "Breaking Changes" still reads `placeholder`.
+
+Changes (all in `PypeIt/doc/`):
+
+- `spectrographs/vlt_fors2.rst` (new; label `vlt_fors2`).  It covers:
+  - **Observing modes:** LSS, MOS and MXU, distinguished by `INS MODE`.
+    CHIP1 and CHIP2 are separate files; the chip is a configuration key, so
+    the chips are separate setups and are reduced independently.
+  - **Metadata:** the `mode` column, which is not a configuration key; the
+    `decker` for LSS/MOS (the existing card precedence) and for MXU
+    (`INS MASK ID`); and that older PypeIt files remain valid.
+  - **MXU slit-mask design:**
+    - the `use_maskdesign` and `assign_obj` defaults;
+    - the `INS MOSn` and `INS TARGn NAME` cards;
+    - the 528 µm/arcsec scale, with the offset and scale absorbed by the
+      cross-correlation;
+    - why the mask PA is fitted from the slit coordinates, not taken from
+      `INS MASK POSANG`;
+    - that only `STRAIGHT` slits are matched, and tilted slits are untested.
+  - **Reference slits:** `refslit`, with `LEN ≤ 1"` as the fallback; they
+    are not expected on the detector.
+  - **Object names and coordinates:**
+    - `<maskid>_<slit>_<target>`, or `<maskid>_<slit>` without a target
+      name;
+    - the expected position and RA/Dec are the slit center;
+    - `obj_toler` and the `SERENDIP` label;
+    - the dither caveat: the offset is measured from objects above
+      `snr_thrshd`, otherwise it is zero; users can set `slitmask_offset` or
+      `bright_maskdef_id`.
+  - **Undetected targets:** `extract_missing_objs` is off by default, and a
+    manual extraction is suggested instead.
+- `spectrographs/spectrographs.rst`: added `vlt_fors2` to the toctree, after
+  `subaru_focas`.
+- `calibrations/slit_tracing.rst`: added `vlt_fors2 (MXU only)` to
+  `slitmask_info_instruments`.
+- `include/spectrographs_table.rst`: regenerated with
+  `doc/scripts/build_spectbl_rst.py`.  The FORS2 row still said "Supports LSS
+  and MOS mode only"; it now gives the new class comment.  No other row
+  changed.  `make htmlonly` does not regenerate this table, but `make html`
+  does.
+- `releases/3.1.0dev.rst`, using the `update-changelog` skill:
+  - Documentation Updates: the new page.  The link is the `:ref:` label,
+    because a relative `:doc:` path would break when the file is included
+    into `whatsnew.rst`.
+  - Instrument-specific Updates: FORS2 MXU support, the `decker`, the
+    defaults, and the `mode` column (non-breaking).
+  - Testing: the new unit tests and the header-only test file
+    `pypeit/data/tests/vlt_fors2_mxu_science_header.fits`, and the dev-suite
+    `MXU` setup.
+  - Bug Fixes: the right-edge `MASKOFFR`/`MASKSCLR`/`MASKRMSR` fix from
+    prompt 6.
+  - `CHANGES.rst` was not touched; AGENTS.md says it is deprecated.
+
+**Verification:** `make htmlonly` (`build-docs` skill) ran a full build of
+459 sources with a fresh environment: **0 warnings, 0 errors**.  The links on
+the new page all resolve:
+
+- `pypeit_file`, `pypeit_setup`;
+- `slitmask_ids_report`, `radec_object_report`;
+- `slitmaskpar`, `manual`.
+
+The new page is linked from `whatsnew` and `slit_tracing`.
+
+No new questions.
 
 
 ## Logs
@@ -1213,3 +1348,29 @@ matched with a 0.2–0.3 px rms.
     to `_fill_design_table`, so `MASKOFFR`, `MASKSCLR` and `MASKRMSR` are
     wrong.  Raised it as a question; not fixed.
   - No code was changed.  No git operations.
+- **2026-12-06 (Development, prompt 6; Opus 5.5).**
+  - Read the developer's answers to the prompt-5 questions: fix the bug, and
+    keep both manual apertures.
+  - Fixed `EdgeTraceSet.get_slits` so that `_fill_design_table` receives
+    `cc_params_t` for the right edges (`pypeit/edgetrace.py`).
+  - Added `pypeit_files/vlt_fors2_mxu.pypeit` and the `MXU` entry in
+    `test_scripts/setups.py`, using the `add-devsuite-setup` skill.
+  - Ran `./pypeit_test reduce -i vlt_fors2 -t 3` with the `run-dev-suite`
+    skill: 7/7 passed.
+  - Checked the MXU products and the corrected right-edge metadata.
+  - Ran the PypeIt and dev-suite unit tests for FORS2: all passed.
+  - No git operations.
+- **2026-12-06 (Development, prompt 7; Opus 5.5).**
+  - Checked Q&A/Development: no new answers.
+  - Wrote `doc/spectrographs/vlt_fors2.rst`, and added it to the
+    spectrographs toctree and to `slitmask_info_instruments` in
+    `calibrations/slit_tracing.rst`.
+  - Regenerated `doc/include/spectrographs_table.rst`; only the FORS2 comment
+    changed.
+  - Filled four sections of `doc/releases/3.1.0dev.rst` (documentation,
+    instrument-specific, testing, bug fixes), using the `update-changelog`
+    skill.  The `mode` column is listed as non-breaking, per answer 3, and
+    not under Breaking Changes as the prompt said.
+  - Ran `make htmlonly` with the `build-docs` skill: 0 warnings.  Checked
+    that the new page's links resolve.
+  - No git operations.
