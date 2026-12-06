@@ -139,8 +139,6 @@ Use Opus 5.5.  Log your work.
    the object names, and the round trip between `XPOS`/`YPOS` and slit RA/Dec
    (1.894"/mm, 0.2" tolerance).  Use Opus 5.5.  Log your work.
 
-3b.  
-
 4. **`get_maskdef_slitedges` and MXU defaults.**  Implement
    `VLTFORS2Spectrograph.get_maskdef_slitedges(...)`, following the
    GMOS/MOSFIRE interface.
@@ -833,6 +831,211 @@ unverified, because this mask has only `POSANG = 0`.  The docstring says so.
   `science.fits`.
 - No added line exceeds 99 characters.
 
+**Prompt 4 — Claude (Opus 5.5), 2026-12-06: `get_maskdef_slitedges` and MXU defaults**
+
+Prompt 3 raised no new questions; it was committed as "task 3".
+
+Changes:
+
+- `pypeit/spectrographs/vlt_fors.py`:
+  - New method `VLTFORS2Spectrograph.get_maskdef_slitedges(filename, det,
+    debug, binning, trc_path)`, with the GMOS/MOSFIRE/LRIS interface:
+    - It reads the design with `get_slitmask` from the trace file passed by
+      `EdgeTraceSet.maskdesign_matching`.  That is the flat, whose header
+      carries the design.
+    - Spatial slit center:
+      `(CRPIX2 − 1 − r0) + x · 10³/(528 · platescale · binspat)`.
+      - `x = −YPOS` comes from the `SlitMask` corners (prompt 3).
+      - `r0` is the first raw row of the data section, taken from
+        `get_rawimage`, so trimming is accounted for.  It is 5 for these 2x2
+        data: PypeIt spatial pixel = raw row − 5.
+      - The edges are ± `LEN`·cos(`POSANG`)/2 in pixels.
+      - This holds because FORS2 has `specaxis = 1` and `spatflip = False`,
+        so the PypeIt spatial axis is the raw row axis without a flip.
+    - Left/right convention: the left edges (lower spatial pixel) are
+      returned first.  `maskdesign_matching` matches them to the traced left
+      edges (`omodel_bspat`) and does not treat the model as "switched".
+    - Off-detector slits follow LRIS: if the predicted center is off the
+      detector, both edges are `-1`, which `slit_match` masks and the
+      missing-trace logic ignores.  A slit straddling the detector edge has
+      its outer edge clipped to 0 or `nspat − 1`.
+      - Alignment (reference) slits are also set to `-1`.  At 0.5" (~2 px)
+        they cannot be traced, and an expected-but-missing slit would make
+        `maskdesign_matching` insert artificial traces for it.
+    - `sortindx` is the argsort of the focal-plane x, i.e. left to right in
+      the PypeIt frame.
+    - It logs how many slits are expected on the chip.  With `debug`, it
+      prints the predicted edges.
+  - `config_specific_par`: for `mode == 'MXU'`, it sets
+    `calibrations.slitedges.use_maskdesign = True` and
+    `reduce.slitmask.assign_obj = True`.  `extract_missing_objs` and
+    `obj_toler` stay at their defaults (False, 1").
+- `pypeit/tests/test_vlt_fors2_mxu.py`: new `test_maskdef_slitedges`.  The
+  edge prediction reads the image dimensions, so the test writes a blank
+  1034×2048 image with the stored header to `tmp_path`; nothing new is added
+  to the repo.  It checks:
+  - the nine CHIP2 slits are predicted, in spatial order;
+  - the alignment slits are `-1`;
+  - right > left;
+  - the centers are within 3 px of the traced slits;
+  - the lengths equal `LEN` / 0.252"/px (1%).
+
+**Accuracy against the data.**  Predicted centers on CHIP2 (PypeIt spatial
+pixels), left to right, compared with the `spat_id` traced in the prompt-2
+baseline:
+
+| Slit | 120 | 121 | 109 | 122 | 123 | 108 | 107 | 111 | 126 |
+|---|---|---|---|---|---|---|---|---|---|
+| Predicted | 337.8 | 398.2 | 448.0 | 523.7 | 561.5 | 666.1 | 718.0 | 850.6 | 998.7 |
+| Traced (`spat_id`) | 336 | 396 | 446 | 522 | 560 | 665 | 718 | 850 | 998 |
+
+The agreement is ≤2.2 px, and the offset decreases smoothly toward the
+optical axis, as the 0.3% scale difference from prompt 3 predicts.  The
+predicted widths (31.7–47.6 px) match `LEN`.  Slit 125 (center at ~1096 px)
+is correctly predicted off-chip.  The unit test compares with the traced
+`spat_id` rather than the rough Prep profile measurements: the traced values
+come from the actual edge tracing and are more precise.
+
+**Verification:**
+- `pytest pypeit/tests/test_vlt_fors2_mxu.py pypeit/tests/test_spectrographs.py
+  pypeit/tests/test_metadata.py`: 29 passed.
+- `config_specific_par('flat.fits')` gives `use_maskdesign=True`,
+  `assign_obj=True` and `extract_missing_objs=False`.
+- No added line exceeds 99 characters.
+- I did not run a full reduction with matching; that is prompt 5.
+
+**Prompt 5 — Claude (Opus 5.5), 2026-12-06: reduction with design matching**
+
+Prompt 4 raised no questions, and no new answers were found in
+Q&A/Development.  No code was changed in this prompt.
+
+Runs, under `REDUX_OUT/vlt_fors2_mxu_dev/`:
+
+- `matched/`: the baseline `.pypeit` file without the `use_maskdesign =
+  False` override, so the new MXU defaults apply (`use_maskdesign = True`,
+  `assign_obj = True`).  Per answer 7(c), it adds two manual apertures to the
+  science frame (`manual = 1:718.0:1000:3.0;1:865.0:1000:3.0`):
+  - at the center of slit 107 (`spat_id` 718), to test the named-object
+    branch;
+  - 15 px (3.8") off the center of slit 111 (`spat_id` 850), to test the
+    `SERENDIP` branch.
+- `matched_noman/`: the same run without the manual apertures.  It isolates
+  the effect of the design matching alone.
+
+Both runs completed without errors (1.5 min each).
+
+**Design table and slit assignment.**  Matching found all nine CHIP2 slits.
+The traced edges and `spat_id` are unchanged, and no traces were added or
+removed.
+
+| `spat_id` | 336 | 396 | 446 | 522 | 560 | 665 | 718 | 850 | 998 |
+|---|---|---|---|---|---|---|---|---|---|
+| `maskdef_id` | 120 | 121 | 109 | 122 | 123 | 108 | 107 | 111 | 126 |
+
+This is the identification from Prep.  The `MASKDEF_DESIGNTAB` contains:
+
+- the slit RA/Dec;
+- `SLITPA` = 315.005° for every slit, i.e. `posx_pa`, since `POSANG` = 0;
+- the object names, from `922212_120_2689` to `922212_126_Rid494`;
+- the object RA/Dec, which equal the slit centers;
+- `OBJ_TOPDIST`/`OBJ_BOTDIST` = `LEN`/2;
+- `ALIGN` = 0.
+
+**Cross-correlation.**  The fit maps the predicted onto the traced edges:
+
+- offset −4.09 px and scale 1.00304 (`MASKOFFL`, `MASKSCLL`);
+- rms 0.19 px for the left edges and 0.28 px for the right edges, from the
+  log.
+
+The scale is the 0.3% difference between the nominal focal-plane scale and
+the header coordinates found in prompt 3.  Together, the offset and scale
+remove the ≤2.2 px prediction error from prompt 4.
+
+**Object names and coordinates** (`spec1d`):
+
+| Object | `maskdef_id` | Name | RA, Dec | Offset from slit center |
+|---|---|---|---|---|
+| `SPAT0718-SLIT0718-DET01` | 107 | `922212_107_1524` | 157.64720, 5.30505 | 0.09" (assigned at the design position) |
+| `SPAT0865-SLIT0850-DET01` | 111 | `SERENDIP` | 157.67543, 5.34779 | 3.89" at PA 315.0° |
+
+- The named object gets the design RA/Dec.
+- The `SERENDIP` object is placed 3.89" from the slit-111 center, along
+  `SLITPA`.  This is the direction of increasing spatial pixel, as it should
+  be: 865 > 850.  Its PA (315.0°) also matches the PA of increasing row from
+  the science WCS (314.9°, prompt 3), so the sign of the offset is
+  consistent with the sky.
+
+**Slitmask offset.**  It is 0.  No object is detected above the 50σ
+threshold, so `get_maskdef_offset` warns that it "cannot be estimated" and
+assumes 0.  This is the expected behavior for these faint targets.
+
+- For dithered data with bright objects, the offset would be measured from
+  the detections.
+- Otherwise, a user can set `slitmask_offset`.
+
+This is consistent with answer 6 (a) and will go in the docs (prompt 7).
+
+**Comparison with the baseline (prompt 2).**
+
+- Calibrations: `Edges` and `Slits` give identical edges.  The arc, tilts,
+  flat and wavelength solutions are bit-identical, with the same per-slit rms
+  of 0.13–0.30 px.
+- `matched_noman` against `baseline`: `SKYMODEL`, `WAVEIMG`, `BPMMASK` and
+  `OBJMODEL` are bit-identical.  The design matching changes nothing in the
+  2D products.
+- `matched` against `baseline`: the manual apertures change:
+  - the sky in slits 718 and 850, where the apertures are masked from the
+    sky fit;
+  - slightly, some pixels in other slits: ≤0.5–3% of pixels, mostly at the
+    blue end;
+  - the per-slit global spectral flexure, by ≤0.03 px (for example −0.688 →
+    −0.719 px in slit 718), and therefore the `WAVEIMG`, by ≤0.1 Å.
+
+  This is ordinary PypeIt behavior when objects are added, not an effect of
+  this work.
+- Extraction: there is nothing to compare with, since the baseline has no
+  objects.  Both manual extractions ran (boxcar and optimal); their S/N is
+  ~0, as expected for apertures on blank sky.
+
+**Question 13** (`maskdef_spec_minmax`): no action needed.  Tracing did not
+struggle: all nine slits, including the truncated 107 and 108, were found and
+matched with a 0.2–0.3 px rms.
+
+**Side findings (not changed):**
+
+1. **An existing bug in `EdgeTraceSet`.**  In `pypeit/edgetrace.py`, the
+   call to `_fill_design_table` in `get_slits` (line ~5734) passes
+   `self.cc_params_b` twice:
+
+   ```python
+   self._fill_design_table(_maskdef_id, self.cc_params_b, self.cc_params_b, ...)
+   ```
+
+   So `MASKOFFR`, `MASKSCLR` and `MASKRMSR` always hold the left-edge
+   values.  Here the table says `MASKRMSR` = 0.189, while the log reports
+   0.280 px for the right edges.  This affects every instrument that uses
+   design matching.  Only `MASKRMSL` is used downstream, in `assign_maskinfo`,
+   so reductions are not affected; only the stored metadata is wrong.  The fix
+   is to pass `self.cc_params_t` as the third argument.
+2. **`None` in the `manual` column fails.**  A `.pypeit` file whose `manual`
+   column has `None` in the science row fails in
+   `ManualExtractionObj.by_fitstbl_input` (`int('None')`).  An empty value
+   works.  This is existing behavior, minor, and unrelated to FORS2; I only
+   note it because the dev-suite file in prompt 6 will carry a `manual`
+   column.
+
+#### Questions
+
+1. Should I fix the `cc_params_b`/`cc_params_t` bug (side finding 1) in this
+   branch, with a release-notes entry under bug fixes, or leave it for a
+   separate PR?  It is a one-word change, but it lies outside
+   `vlt_fors.py`.
+2. For the dev-suite `.pypeit` file (prompt 6), I propose the same two manual
+   apertures as in `matched/`.  They exercise both the named-object and the
+   `SERENDIP` branches.  Do you agree?  Alternatively, keep only the slit-107
+   aperture.
+
+
 ## Logs
 
 - **2026-12-06 (Prep, prompt 1; Opus 5.5).**
@@ -974,3 +1177,39 @@ unverified, because this mask has only `POSANG = 0`.  The docstring says so.
     difference.
   - Ran 28 tests, all passing.
   - No git operations.
+- **2026-12-06 (Development, prompt 4; Opus 5.5).**
+  - Confirmed that prompt 3 raised no new questions (committed as
+    "task 3").
+  - Read `EdgeTraceSet.maskdesign_matching`, `slit_match`, and the LRIS
+    `get_maskdef_slitedges` (the `-1` convention and `sortindx`).
+  - Found that PypeIt's spatial pixel is the raw row − 5 for these data, from
+    the `get_rawimage` data section.
+  - Implemented `VLTFORS2Spectrograph.get_maskdef_slitedges`, using `CRPIX2`
+    and `YPOS`/`LEN`.  Alignment and off-chip slits are set to `-1`.
+  - Added the MXU defaults (`use_maskdesign`, `assign_obj`) to
+    `config_specific_par`.
+  - Predicted centers on the dev-suite flat agree with the traced slits to
+    ≤2.2 px.
+  - Added `test_maskdef_slitedges`, which writes a blank image to
+    `tmp_path`.  29 tests pass.
+  - No git operations.
+- **2026-12-06 (Development, prompt 5; Opus 5.5).**
+  - Checked Q&A/Development for new answers: none since prompt 3.
+  - Ran the MXU reduction with the new defaults and two manual apertures, in
+    `REDUX_OUT/vlt_fors2_mxu_dev/matched/`.  Ran it again without the
+    apertures, in `matched_noman/`.
+  - Design matching assigned all nine CHIP2 slits (120, 121, 109, 122, 123,
+    108, 107, 111, 126), with offset −4.09 px, scale 1.003, and rms 0.19 px
+    (left) and 0.28 px (right).
+  - The manual apertures were named `922212_107_1524` (at the design RA/Dec)
+    and `SERENDIP`, 3.89" along PA 315° from the slit-111 center.
+  - Compared with the prompt-2 baseline:
+    - Calibrations are identical.
+    - Without manual apertures, the spec2d products are bit-identical.
+    - With them, the small sky and flexure changes are those expected from
+      adding objects.
+  - Question 13 is not needed.
+  - Found an existing bug: `get_slits` passes `cc_params_b` for both edges
+    to `_fill_design_table`, so `MASKOFFR`, `MASKSCLR` and `MASKRMSR` are
+    wrong.  Raised it as a question; not fixed.
+  - No code was changed.  No git operations.
