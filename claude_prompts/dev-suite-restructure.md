@@ -93,6 +93,14 @@ output, and their failures don't change the exit code.
 Other findings:
 - **Unregistered raw data.**  The unit tests read about 15 raw setups that are not
   registered datasets (e.g. `keck_deimos/830G_L_8400`, `1200G_Cooper`, `wht_isis_blue`).
+  `RAW_DATA` also holds setups that no test uses.  Originally, the dev suite let a
+  developer run `pypeit_test` on such unregistered setups, as well as the registered
+  ones.  The current runner no longer can:
+  - it runs only setups listed in `all_setups` (`test_main.py:939–947`);
+  - an instrument outside the registry aborts the run (`:844–862`).
+
+  An unused `available_setups()` helper (`:660`), which lists the setup directories under
+  `RAW_DATA/<instr>`, is left over from that feature.  Restoring it is open question 1.
 - **Mini-pipeline tests.**  About 10 vet tests re-run PypeIt scripts and write into
   `REDUX_OUT` or the working directory: datacube, flux_coadd1d, sensfunc_from_onespec,
   skysub, redoslits (temporarily corrupts a Slits file), run_to_calibstep, and others.
@@ -132,7 +140,9 @@ until cut-over, it also has a temporary public copy, used for cloud runs and CI.
     only adds files under `claude_prompts/`, so it doesn't conflict with `develop`.
   - It is merged into `develop` at cut-over (Phase 10), just before the dev suite's
     testing code is removed.  Merging it early by mistake would only add this document.
-- **`PypeIt-test:develop`** is where the restructure and refactor are built.
+- **`PypeIt-test:develop`** is where the restructure and refactor are built.  It is the
+  only branch in `PypeIt-test` until after cut-over; when and how `PypeIt-test` gets a
+  `main` branch is covered in Phase 10, step 7.
 
 The dev suite and `PypeIt-test` share one VS Code workspace.  So this plan and the agent
 skills, both of which stay in the dev suite (decisions 11 and 12), are reached from a
@@ -269,7 +279,8 @@ push to the `pypeit` organization.
    test_scripts/        unit_tests/         vet_tests/
    pypeit_test          pypit_test          pypeit_syncraw     source_headless_test.sh
    build_ql_calibs      build_ql_masters    build_nires_masters
-   test_priority_list   README.rst          README.md          AGENTS.md
+   test_priority_list   timings.json        doc/
+   README.rst           README.md           AGENTS.md
    CLAUDE.md            CHANGES.rst         .gitignore         pyproject.toml
    ```
    (one path per line in the actual file).
@@ -307,7 +318,9 @@ Immediately after seeding, `PypeIt-test` is restructured:
   (decision 16).  Once it is installed with `pip install -e .`, the `pypeit_test`
   command is on the `PATH` and runs from any directory, so it no longer lives at the top
   level.
-- **The test inputs and the tests** go under `tests/` (decision 14).
+- **The PypeIt tests and their inputs** go under `tests/` (decision 14).  The harness
+  tests, which test `PypeIt-test`'s own code, go inside the package, in
+  `src/pypeit_test/tests/` (decision 22).
 - **The development-only material is deleted** rather than moved (decision 7).
 
 ### Layout after the restructure
@@ -316,10 +329,14 @@ Immediately after seeding, `PypeIt-test` is restructured:
 PypeIt-test/
 ├── pyproject.toml               # NEW: package metadata, dependencies, console scripts,
 │                                #      pytest settings
-├── README.rst  AGENTS.md  CLAUDE.md  CHANGES.rst  .gitignore   # rewritten for PypeIt-test
+├── README.rst  AGENTS.md  CLAUDE.md  CHANGES.rst  .gitignore   # README and AGENTS
+│                                #      rewritten for PypeIt-test; CHANGES.rst retired
+│                                #      in Phase 10 (decision 29)
 ├── .github/workflows/ci.yml     # NEW: continuous integration (section 5.7)
-├── pypeit_syncraw               # unchanged location; syncs RAW_DATA
-├── test_priority_list           # unchanged location; read and written by the runner
+├── pypeit_syncraw               # unchanged location; syncs RAW_DATA; replaced by
+│                                #      tools/mirror_raw_data in Phase 8
+├── test_priority_list           # unchanged location; read and written by the runner;
+│                                #      replaced by a top-level timings.json in Phase 4
 ├── RAW_DATA -> ...              # git-ignored, unchanged (decision 15)
 ├── Telluric -> ...  REDUX_OUT/  QL_CALIB/      # git-ignored, unchanged
 │
@@ -330,13 +347,14 @@ PypeIt-test/
 │   │                            #      pypeit_test command
 │   ├── setups.py                # was test_scripts/setups.py: all_setups
 │   ├── registry.py              # was test_scripts/test_setups.py (imports setups)
-│   └── pypeit_tests.py          # was test_scripts/pypeit_tests.py (PypeItTest subclasses)
+│   ├── pypeit_tests.py          # was test_scripts/pypeit_tests.py (PypeItTest subclasses)
+│   └── tests/                   # harness tests: no raw data, run in CI (section 5.7)
+│       ├── __init__.py
+│       ├── conftest.py          # NEW: the fake PYPEIT_TST tree fixture
+│       └── test_runner.py       # was test_scripts/test_pypeit_test.py
 │
-├── tests/                       # test inputs and tests
+├── tests/                       # PypeIt tests and their inputs
 │   ├── conftest.py              # shared fixtures: test_root, raw_data_dir, input_file_dir
-│   ├── harness/
-│   │   └── test_runner.py       # was test_scripts/test_pypeit_test.py (harness tests:
-│   │                            #      no raw data, run in CI; section 5.7)
 │   ├── input_files/             # was the seven top-level *_files/ dirs
 │   │   ├── pypeit/              # was pypeit_files/
 │   │   ├── coadd1d/  coadd2d/  flux/  sensfunc/  tellfit/  flexure/
@@ -369,6 +387,15 @@ Rationale for the less obvious choices:
   same name coexist without `__init__.py` files, and it is required anyway once the
   tests move into per-dataset directories (section 5.1).  Tests import the harness as
   the installed `pypeit_test` package.
+- **Harness tests inside the package, PypeIt tests in `tests/`.**  Everything about the
+  harness, its code and its tests, is under `src/`, and `tests/` holds only PypeIt tests
+  and their inputs.
+  - Plain `pytest` at the top level (`testpaths = ["tests"]`) then runs only PypeIt
+    tests.
+  - The harness tests aren't subject to the PypeIt-test machinery in `tests/conftest.py`,
+    and have their own `conftest.py`.
+  - The main PypeIt repo keeps its tests inside its package the same way, in
+    `pypeit/tests/`.
 - **`input_files/<kind>/`**: drops the redundant `_files` suffix and groups all inputs.
   File names (`<instrument>_<setup>.<ext>`) are unchanged.  Phase 3 later moves these
   files into per-dataset directories.
@@ -387,12 +414,16 @@ Each numbered item is its own commit.  The moves and the edits stay separate, so
 2. **Move the testing files with `git mv`** to the layout above.
 3. **Package the harness and fix the paths:**
    - Add `pyproject.toml`:
-     - `[project]`: the name `pypeit-test`, the supported Python versions, and the
-       dependencies the harness already uses (PypeIt, unpinned so that a developer's
-       editable install satisfies it; pytest; pytest-qt; psutil);
+     - `[project]`: the name `pypeit-test`; the same supported Python versions as
+       PypeIt's `pyproject.toml`; and `pypeit[dev]` as the dependency (decision 24).
+       PypeIt's `dev` extra already includes what the harness uses: pytest, pytest-qt
+       and psutil.  It stays unpinned during development, so a developer's editable
+       PypeIt install satisfies it;
      - `[project.scripts]`: `pypeit_test = "pypeit_test.runner:main"`;
-     - `[tool.pytest.ini_options]`: `testpaths = ["tests"]` and
-       `addopts = "--import-mode=importlib"`.
+     - `[tool.pytest.ini_options]`: `testpaths = ["tests"]`, so plain `pytest` runs the
+       PypeIt tests only, and `addopts = "--import-mode=importlib"`.
+   - Add `src/pypeit_test/tests/__init__.py`, so the harness tests are part of the
+     package and can be run with `pytest --pyargs pypeit_test`.
    - Move the checks in the old top-level `pypeit_test` script (that `run_pypeit` is on
      the `PATH`, and that the environment variable is set) into `runner.main`, and delete
      the script.
@@ -435,17 +466,17 @@ Each numbered item is its own commit.  The moves and the edits stay separate, so
        the job clones into, which is hard-coded as `PypeIt-development-suite`
        (:163–164), to `PypeIt-test`, so that it matches the `PYPEIT_TST` value in the
        YAML.
-   - Rewrite `README.rst` for `PypeIt-test`, including the installation step
-     (`pip install -e .`), and check that its `pypeit_test -h` listing matches the
-     current output.
+   - Rewrite `README.rst` for `PypeIt-test`, including the installation steps (a
+     `pypeit[dev]` install of PypeIt, then `pip install -e .`), and check that its
+     `pypeit_test -h` listing matches the current output.
    - Rewrite `AGENTS.md` for `PypeIt-test`.  It reached `develop` with `agent_file` in
      Phase 0, so the seeded clone has it.  `CLAUDE.md` refers to it.
    - Add a note to the top of `README.rst`: the repository is pre-release, the dev suite
      remains authoritative until cut-over, and pull requests are not accepted.
 5. **Make the harness tests data-free and add the first CI workflow** (section 5.7).
-   - Add the shared fixture that builds a fake `PYPEIT_TST` tree in `tmp_path`, and use
-     it in `tests/harness/test_runner.py`, so the tests no longer need a real
-     `RAW_DATA`.
+   - Add the fixture that builds a fake `PYPEIT_TST` tree in `tmp_path`, in
+     `src/pypeit_test/tests/conftest.py`, and use it in `test_runner.py`, so the tests no
+     longer need a real `RAW_DATA`.
    - Add `.github/workflows/ci.yml`.
 
 ### Verification
@@ -455,10 +486,12 @@ Each numbered item is its own commit.  The moves and the edits stay separate, so
   returns nothing.  (The pattern names the seven old directories explicitly, because a
   bare `_files/` would also match the new `tests/input_files/`.)
 - **The package installs and the command works from anywhere.**  In a fresh environment
-  with PypeIt installed, run `pip install -e .`, then `pypeit_test -h` and
+  with a `pypeit[dev]` install of PypeIt, run `pip install -e .`, then `pypeit_test -h` and
   `pypeit_test list` from a directory outside the checkout, with only `PYPEIT_TST` set.
-- **Harness tests pass without raw data**: `pytest tests/harness`, with `PYPEIT_TST`
-  unset or pointing at a directory with no `RAW_DATA`.
+- **Harness tests pass without raw data**: `pytest --pyargs pypeit_test`, with
+  `PYPEIT_TST` unset or pointing at a directory with no `RAW_DATA`.
+- **Plain `pytest` collects only PypeIt tests**: `pytest --collect-only` at the top
+  level lists nothing from `src/pypeit_test/tests/`.
 - **Unit tests run** (they need RAW_DATA): `pypeit_test unit` and `pytest tests/unit`.
 - **Reductions and afterburn steps run.**
   - Run `pypeit_test reduce afterburn ql -i shane_kast_blue -s 600_4310_d55`.
@@ -517,21 +550,23 @@ shared helper functions (decision 5).
 
 - **`unit/`** holds tests that need only the dataset's raw data.
 - **`vet/`** holds tests that check the dataset's reduction products.
-- **Each subdirectory holds several test files, one per topic.**  The file names come
-  from a fixed list that mirrors today's topic files, e.g.:
+- **Each subdirectory holds several test files, one per topic.**  The usual file names
+  come from a conventional list that mirrors today's topic files (decision 26).  The list
+  is a convention, not a rule: a developer can add whatever other tests a dataset needs,
+  and `pypeit_test validate` doesn't check the names.  For example:
   - `unit/`: `test_load_images.py`, `test_frametype.py`, `test_setups.py`,
     `test_metadata.py`;
   - `vet/`: `test_wavelengths.py`, `test_flexure.py`, `test_coadd2d.py`,
     `test_quicklook.py`.
 
-  A dataset has only the files for the topics it covers.  The fixed names keep the
-  datasets consistent and searchable.  They also allow one topic to be run across every
+  A dataset has only the files for the topics it covers.  The conventional names keep
+  the datasets consistent and searchable.  They also allow one topic to be run across every
   dataset by path, e.g. `pytest tests/datasets/*/*/vet/test_wavelengths.py`, provided
   those datasets' products exist.
 - **The helpers live in `src/pypeit_test/helpers/`**, organized by topic: `images.py`,
   `wavecalib.py`, `flexure.py`, `coadd.py`, `datacube.py`, `slitmask.py`, and so on.
   They hold the logic that today is duplicated or generalized inside topic-organized test
-  files.
+  files.  They are part of the harness, so each has its own harness tests (section 5.7).
 - **Dataset-specific details stay in the per-dataset tests**: the file names, detectors,
   expected values and regression thresholds (decision 2).
 
@@ -585,7 +620,9 @@ the directory does that.
   echelle dataset.
 - **Comparisons between datasets are dropped or replaced** by checks against stored
   reference values.  The one example is `gd50_coordinates_match_across_datasets`
-  (kcwi vs kcrm), which becomes a coordinate check in each dataset.
+  (kcwi vs kcrm), which becomes a coordinate check in each dataset.  The reference values
+  come from local dev-suite runs of the datasets concerned, done by the developer
+  migrating the test (decision 27).
 - **Every unit test in `PypeIt-test` uses its dataset's raw data** (decision 20).  A unit
   test that doesn't belongs in the main repo's `pypeit/tests`.  The ones found so far
   (`test_mosaic::transform`, `test_opticalmodel`'s two data-free tests, `test_telluric`)
@@ -621,14 +658,19 @@ be made into packages.  The `importlib` import mode set in Phase 2 lets the same
 modules coexist, and tests import shared code from the installed `pypeit_test` package.
 
 **Running the unit tests from the top level.**  Plain `pytest`, run at the top level of
-the checkout, runs the harness tests and the unit tests of every dataset.
-- `testpaths = ["tests"]` in `pyproject.toml` makes `pytest` collect from `tests/`.
+the checkout, runs the unit tests of every dataset, and nothing else.
+- `testpaths = ["tests"]` in `pyproject.toml` makes `pytest` collect from `tests/` only.
+  The harness tests live in `src/pypeit_test/tests/` and are run separately (section
+  5.7).
 - A collection hook in `tests/conftest.py` skips every `vet/` directory unless
   `--redux_out` is given, because vet tests need reduction products.
 - A unit test whose dataset's raw data is missing **fails**, with a message naming the
   missing raw directory (decision 20).  Plain `pytest` therefore needs all of
   `RAW_DATA`.  On a machine with only part of it, select the datasets that are present
   by path.
+  - The `dataset` fixture raises this failure when the test *runs*, not when it is
+    collected.  So `pytest --collect-only` still works without raw data, which CI
+    relies on (section 5.7).
 - Narrower runs use pytest's own path selection: `pytest tests/datasets/keck_deimos` for
   one instrument, or `pytest tests/datasets/keck_deimos/830G_L_8400` for one setup.
 - `pypeit_test unit` with no `-i`/`-s` runs the same tests through the engine, with its
@@ -659,8 +701,8 @@ and the Python registry dicts.
   template listing every step kind and option.  The same directory has template `unit/`
   and `vet/` directories with a starting test file for each common topic.  To add a
   dataset, a developer copies `dataset.toml` and the test files for the topics they need
-  into a new `tests/datasets/<instrument>/<setup>/`, and edits them.  The list of allowed
-  topic file names is kept in the templates directory's README.
+  into a new `tests/datasets/<instrument>/<setup>/`, and edits them.  The conventional
+  topic file names are listed in the templates directory's README.
 - **TOML is read with `tomllib`** (standard library for Python ≥3.11).  Duplicate keys
   are a parse error, so a dataset can't silently define the same step twice, as a
   duplicated key in the Python dicts can.
@@ -750,6 +792,9 @@ These run on the data selected by `-i`/`-s`:
 - **New `pypeit_test plan ... [--json]`** prints the expanded plans and the `RAW_DATA`
   subdirectories they need, without running anything.  Sections 5.4 and 5.5 build on
   this.
+- **New `pypeit_test validate`** loads and validates every `dataset.toml`, including
+  parsing its input files, without running anything or needing raw data.  CI runs it
+  (section 5.7).
 
 ### 5.4 Running all requested tests
 
@@ -767,8 +812,21 @@ These run on the data selected by `-i`/`-s`:
    - In the cloud, each dataset downloads its own data in its FETCH stage (section 5.5).
 4. **Schedule** each dataset's plan as one job on a pool of `-t N` workers, the slowest
    first.
-   - Timings live in a `timings.json` updated after every successful dataset, not just
-     after full passing runs.  It replaces `test_priority_list`.
+   - **Timings** (decision 25).  `timings.json` replaces `test_priority_list`.  It
+     records each dataset's run time and disk use, as measured on Nautilus.
+     - **The authoritative copy** is committed at the top level of the repository.
+       Every run uses it to order the datasets, and cloud runs also use it for the disk
+       budget (section 5.5).
+     - **Every run writes an updated copy**, `REDUX_OUT/timings.json`, with the times
+       and disk use it measured.  The committed copy is never changed by a run.
+     - **`pypeit_test timings`** compares an updated copy with the authoritative one and
+       reports the significant differences.  Those are datasets whose time or disk use
+       changed by more than a threshold (relative and absolute, settled in Phase 4),
+       and datasets added or removed.  Each run's report includes this comparison.
+     - **Updating the authoritative copy is the developer's decision,** made in a pull
+       request.  The values are meant to be Nautilus measurements, so an update normally
+       comes from a cloud run.  A comparison from a local run is still reported, and the
+       developer judges whether it is meaningful.
    - Within a job, the steps run in dependency order, and the dataset's `unit/` and
      `vet/` tests run as their stages come up.
    - pytest runs as
@@ -797,15 +855,24 @@ telluric grids on demand.
 **The S3 mirror of `RAW_DATA`.**
 - Google Drive stays authoritative.  Developers keep adding data there, as now.
 - `tools/mirror_raw_data` copies it to S3 (e.g. `s3://pypeit/RAW_DATA/`) with
-  `rclone sync`.  It runs before cloud runs, by hand or as a scheduled Nautilus job.
+  `rclone sync`.  How often it runs, and by whom, is open question 8.
+- **The same tool syncs `RAW_DATA` to a developer's machine** (decision 28), replacing
+  `pypeit_syncraw`, which has remotes hard-coded per developer.
+  - It copies from Google Drive, through the developer's own rclone remote, which is
+    configured rather than hard-coded.
+  - It syncs everything by default, or only the raw directories of chosen instruments
+    and setups, using the same selection as `pypeit_test plan --json`.
+  - So the code that fills the S3 mirror is also the code that fills a local
+    `RAW_DATA`.
 - `nautilus/rclone.conf` gains an S3 remote that uses the S3 credentials and endpoint the
   jobs already have.
 - The bucket needs about 90 GB.  The old `full_dev_suite_6cpu.yaml` once read
   `s3://pypeit/RAW_DATA`, so a stale copy may already exist; the mirror replaces it.
 
 **What is uploaded.**  Logs and results only (decision 18): each step's log,
-`test_state.json`, the JUnit XML files, the text report and CSV, `versions.json` and
-`environment.json`.  Reduction products are never uploaded.
+`test_state.json`, the JUnit XML files, the text report and CSV, `versions.json`,
+`environment.json`, and the run's updated `timings.json` with its comparison.  Reduction
+products are never uploaded.
 
 **Difficulties, and how the design handles them:**
 1. **Never delete local data.**  CLEANUP deletes only what that job's FETCH stage
@@ -820,7 +887,7 @@ telluric grids on demand.
    - Peak disk use is the raw data plus the products of the datasets running at once,
      plus any data fetched ahead.
    - The disk use of each dataset is already measured (the performance CSV, and later
-     `timings.json`).  The scheduler uses it to start a dataset only if it fits a disk
+     the authoritative `timings.json`).  The scheduler uses it to start a dataset only if it fits a disk
      budget (`--disk-budget`), and `gen_kube_devsuite` uses it to size the pod's
      ephemeral-storage request.  That request can be far smaller than today's 450 Gi.
 4. **Download latency.**  A worker that waits for its download sits idle.  The scheduler
@@ -896,9 +963,9 @@ it is.
     `run_pypeit`, `sensfunc`, `flux_calib`, the coadds, `tellfit` and `collate_1d`); the
     rest do so only with `--log_file`.  A run with no log file writes no environment
     file.
-- **`pypeit_version` reports them too** (proposed).  It doesn't call `init_log` today.
-  New options would print the explicit dependencies (`--dependencies`) and write the
-  environment file (`--environment <file>`), which is useful for bug reports.
+- **`pypeit_version` reports them too.**  It doesn't call `init_log` today.  It gains
+  two options: `--dependencies` prints the explicit dependencies, and
+  `--environment <file>` writes the environment file.  Both are useful for bug reports.
 - **Tests and documentation.**  The new module's tests need no data, so they go in
   `pypeit/tests`.  The change needs a release-notes entry, and the log line, its marker
   and the file format are documented so that other tools can rely on them.
@@ -924,8 +991,9 @@ it is.
 
 | | PypeIt tests | Harness tests |
 |---|---|---|
-| **What they test** | the PypeIt code | `PypeIt-test`'s own code: the runner, engine, configuration, pytest plugin and tools |
-| **Where they live** | each dataset's `unit/` and `vet/` directories | `tests/harness/` |
+| **What they test** | the PypeIt code | `PypeIt-test`'s own code: the runner, engine, configuration, pytest plugin, helpers and tools |
+| **Where they live** | each dataset's `unit/` and `vet/` directories, under the top-level `tests/` | inside the package, in `src/pypeit_test/tests/` |
+| **How to run them** | plain `pytest` at the top level (unit), `pytest --redux_out …` (vet), or `pypeit_test` | `pytest --pyargs pypeit_test` |
 | **Data** | need raw data (unit) or reduction products (vet); fail without them (decision 20).  A test of PypeIt code that needs neither belongs in the main repo. | no raw data and no reduction products (decision 22) |
 | **Where they run** | locally and on Nautilus, by the developer | in GitHub Actions, on every push and pull request, and locally |
 
@@ -934,22 +1002,28 @@ already replaces `subprocess.Popen` and `subprocess.run` with mocks, so it never
 PypeIt.  But it still needs a real `RAW_DATA` directory, because the runner refuses to
 start without one (`test_main.py:781`).  The rule for every harness test is the same: it
 builds whatever it needs in a temporary directory.
-- **A shared fixture** creates a fake `PYPEIT_TST` tree in `tmp_path`: an empty
+- **A shared fixture**, in `src/pypeit_test/tests/conftest.py`, creates a fake
+  `PYPEIT_TST` tree in `tmp_path`: an empty
   `RAW_DATA/<instr>/<setup>/` directory, or a few small placeholder files, for each
   dataset the test uses, plus any input files it needs.
 - **Stub steps** stand in for PypeIt scripts: small commands that succeed, fail or write
   the expected output files on demand.  The engine is tested by scheduling them.
 - **Synthetic logs** carry the dependency-version line, in the formats the version
   collector must handle.
+- **Files generated, not stored.**  The harness tests generate their inputs in
+  `tmp_path` rather than reading static files.  Any static file they do need must be
+  declared as package data in `pyproject.toml`, because the tests are part of the
+  package.
 
 What the harness tests cover grows with each phase:
 
 | Phase | Harness tests |
 |---|---|
-| 2 | the existing `test_pypeit_test.py` tests, moved to `tests/harness/test_runner.py` and made independent of a real `RAW_DATA`; `paths.py` |
+| 2 | the existing `test_pypeit_test.py` tests, moved to `src/pypeit_test/tests/test_runner.py` and made independent of a real `RAW_DATA`; `paths.py` |
 | 3 | the `dataset.toml` schema and validation, including rejected keys and missing files; the converter and the equivalence check, on small synthetic registries |
-| 4 | the strict `-i`/`-s` rules; `TestPlan` expansion and step dependencies; the scheduler, `test_state.json`, `--reuse` and `--no-deps`, with stub steps; JUnit-based reporting and the exit code; `plan --json` |
-| 5 | the pytest plugin, with pytest's `pytester` fixture: the `dataset` fixture, `DatasetContext` path checks, `find_one`/`find_all`, `requires_steps`, and the collection rules, including the failure for missing raw data |
+| 4 | the strict `-i`/`-s` rules; `TestPlan` expansion and step dependencies; the scheduler, `test_state.json`, `--reuse` and `--no-deps`, with stub steps; JUnit-based reporting and the exit code; `plan --json`; `pypeit_test timings` and its thresholds |
+| 5 | the pytest plugin, with pytest's `pytester` fixture: the `dataset` fixture, `DatasetContext` path checks, `find_one`/`find_all`, `requires_steps`, the collection rule for `vet/`, and the fixture's failure for missing raw data (which must not break `--collect-only`) |
+| 5–7 | each helper in `src/pypeit_test/helpers/`, as it is written or changed (see "Testing the helpers" below) |
 | 8 | the cloud stages, against a local directory standing in for S3: CLEANUP deletes only what FETCH downloaded and never touches a local `RAW_DATA`; reference counting for shared raw directories; the disk budget; `--resume`; `pypeit_test versions` on synthetic logs and environment files |
 | any | `tools/sync_devsuite`, in throwaway git repositories with scripted upstream changes |
 
@@ -957,20 +1031,53 @@ To keep the cloud stages testable without S3 credentials, FETCH and UPLOAD go th
 small transport interface, with an S3 implementation and a local-directory
 implementation.
 
+**Testing the helpers.**  The helpers in `src/pypeit_test/helpers/` are shared by many
+datasets' unit and vet tests.  A bug in one, for example a check that can never fail,
+silently weakens every test that uses it.  So each helper gets harness tests in
+`src/pypeit_test/tests/`, one test module per helper module (e.g.
+`test_helpers_images.py` for `helpers/images.py`).  Most helpers call PypeIt on real
+data, so the tests work in three ways, depending on what the helper does:
+- **Checks on reduction products** (e.g. `check_wavecalib_rms`).  The test builds a
+  small synthetic product in `tmp_path` with PypeIt's own classes: a `WaveCalib`,
+  `SpecObjs` or `SlitTraceSet` with a few rows of made-up values, written to FITS.  The
+  helper then reads a real PypeIt file of the right format, without needing a reduction.
+  PypeIt is installed in CI, so this needs no raw data.
+- **Readers of raw frames** (e.g. `grab_img`).  Raw formats are instrument-specific and
+  can't be faked in general, so the test replaces the PypeIt call that reads the frame
+  (e.g. the spectrograph's raw-image reader) with a monkeypatched stub.  It then tests
+  the helper's own logic: which file and detector it asks for, how it uses the
+  `DatasetContext`, and its error messages.
+- **Pure logic** (comparisons, tolerances, file selection).  Tested directly on
+  in-memory values.
+
+Rules for every helper test:
+- **Show that a check can fail.**  Each check helper is tested with values that should
+  pass *and* with values that should fail.  The failure must raise, with a message that
+  names what was wrong.  This guards against checks that can never fail, like the
+  `assert(cond, msg)` asserts found in `vet_tests/test_datacube.py`.
+- **Keep the PypeIt call thin.**  A helper is easier to test when the call into PypeIt
+  is a small, separate step from the helper's own logic.  Helpers are written that way.
+- **No raw data or reduction products.**  As for all harness tests (decision 22).  How a
+  helper behaves on real data is exercised by the PypeIt tests that use it, run locally
+  and on Nautilus.  If that proves not enough, real-data helper tests can be added as
+  marked tests that are skipped in GitHub Actions, like the other real-data harness
+  tests deferred below.
+
 **The CI workflow**, `.github/workflows/ci.yml`:
 - **Where it runs.**  Until cut-over, in the temporary public repository; afterward, in
   `pypeit/PypeIt-test`.
-- **Setup.**  A matrix over the Python versions PypeIt supports.  Install PypeIt from its
-  `develop` branch, then `pip install -e .`.
+- **Setup.**  A matrix over the Python versions PypeIt supports.  Install PypeIt with
+  its `dev` extra from its `develop` branch, then `pip install -e .`.
 - **What it runs**, all without `RAW_DATA`:
-  - `pytest tests/harness`.  CI selects this directory explicitly: plain `pytest` would
-    also run every dataset's unit tests, which fail without raw data.
+  - `pytest --pyargs pypeit_test`, which runs the harness tests against the installed
+    package.  (Plain `pytest` would instead run every dataset's unit tests, which fail
+    without raw data.)
   - `pypeit_test -h` and `pypeit_test list`.
-  - From Phase 3, validation of every real `dataset.toml`, including parsing its input
-    files.  That needs no raw data.
+  - From Phase 3, `pypeit_test validate`: every real `dataset.toml`, including its
+    input files.  That needs no raw data.
   - From Phase 4, `pypeit_test plan --json all`, checking that every selection expands.
-  - `pytest tests --collect-only`, which imports every test module, PypeIt tests
-    included, without running them.
+  - `pytest tests --collect-only --redux_out <empty directory>`, which imports every
+    PypeIt test module, `vet/` included, without running them.
 
 **Testing the harness with real data, if the data-free tests prove limiting.**  These
 tests can't show that the harness works with real raw data.  If that becomes a problem,
@@ -980,13 +1087,79 @@ that fetches one small dataset (`shane_kast_blue/600_4310_d55`, about 40 MB) fro
 mirror and runs its whole path.  That job needs the runners to be able to read the
 mirror, either because the bucket is publicly readable or through a repository secret.
 
+### 5.8 Open questions
+
+Settled questions move to section 8 as decisions (questions 2, 3, 5, 6, 7, 9, 10 and 11
+became decisions 23–30).  The remaining ones keep their original numbers.
+
+**1. Running tests on unregistered datasets.**  Restore the ability to run `pypeit_test`
+on a setup that is in `RAW_DATA` but not registered (section 2).
+- **What is wanted:**
+  - the developer names the instrument and setup;
+  - the harness confirms that the raw directory exists;
+  - it runs the requested stages (`reduce`, `afterburn`, …);
+  - there are no unit or vet tests.
+- **When it is settled: Phase 4.**  An unregistered dataset is a `Dataset` without a
+  committed `dataset.toml`, so the answer depends on the engine, the step classes and
+  the strict selection rules built there.  Nothing earlier needs it: the old runner
+  doesn't support it today, so Phases 2 and 3 lose nothing.
+- **A starting point.**  The engine builds an in-memory dataset with default settings:
+  - `raw = "<instr>/<setup>"`;
+  - a PREP step that runs `pypeit_setup` on the raw directory, as today's
+    `PypeItSetupTest` does for `shane_kast_blue/600_4310_d55` and the NGPS datasets;
+  - REDUCE on the result;
+  - no UNIT or VET stages.
+- **What must be decided:**
+  - **How it is requested.**  The strict selection rules make an unknown `instr/setup`
+    an error (section 5.3).  An explicit flag (e.g. `--unregistered`) keeps that check
+    for typos while allowing a deliberate request.
+  - **Which `.pypeit` file is used.**  `pypeit_setup` can find several configurations in
+    one raw directory.  Reduce all of them, reduce only one (named on the command line),
+    or let the developer supply their own `.pypeit` file?
+  - **What afterburn can do.**  Most afterburn steps need input files (`.flux`,
+    `.coadd1d`, `.coadd2d`, `.tell`, …) that an unregistered dataset doesn't have.
+    Either afterburn runs only the steps that need no input file, or the developer
+    supplies a `dataset.toml` kept outside `tests/datasets/` (e.g. `--config <path>`).
+    The second option runs the same code path as a registered dataset, and is how a
+    dataset would be tried out before it is registered.
+  - **Instrument names.**  How the instrument maps to a spectrograph when the raw
+    directory is named differently, as with the four NGPS cameras that share
+    `RAW_DATA/p200_ngps`.
+  - **Where results go.**  Unregistered datasets write to `REDUX_OUT/<instr>/<setup>/`
+    like the others.  Should reports mark them as unregistered, and should they be
+    excluded from `timings.json`?
+  - **The cloud.**  FETCH works unchanged if the setup is in the S3 mirror.  The
+    manifest check in `gen_kube_devsuite` must accept unregistered datasets too.
+
+**4. Which of today's `pypeit_test` options the new engine keeps.**  Settle by the start
+of Phase 4.  Section 5.3 lists only the new options.  Today's options include:
+- `-o/--outputdir`, `-t/--threads`, `-r/--report`, `-q/--quiet`, `-v/--verbose`;
+- `--csv` (performance), `--coverage`, `-p/--prep_only`, `--debug`.
+
+Each needs a decision: keep, rename or drop.  Coverage needs the most thought: today
+the runner combines the `.coverage` files of its subprocesses, and the Nautilus job
+passes `--coverage`.
+
+**8. Running the S3 mirror, and who can read it.**  Settle by the start of Phase 8.
+- Who runs `tools/mirror_raw_data` to update the S3 mirror, and is it scheduled or run
+  by hand before cloud runs?
+- Can the bucket be publicly readable?  If so, the optional CI job that runs a small
+  dataset needs no secret (section 5.7).
+
 ## 6. Implementation plan
 
 Each phase ends with a check that must pass before the next starts.  From Phase 2 on,
 each phase is one or more branches in `PypeIt-test`, merged locally into its `develop`
 and, from the end of Phase 2, pushed to the temporary public repository.  Each keeps
 `pypeit_test all` working.  Checks that run `pypeit_test`, the dev suite, or Nautilus jobs
-are run by the developer.
+are run by the developer.  Before a phase starts, the open questions in section 5.8 marked
+for it are settled and recorded as decisions in section 8.
+
+**Commits and review** (decision 23).  Every commit in `PypeIt-test` starts its subject
+with the phase it belongs to, e.g. `Phase 2: move the testing files with git mv`.  The
+team can then pick out one phase's commits with `git log --grep '^Phase 2:'`.  The team
+is asked to look at the code at the end of each phase.  Most feedback is expected at
+cut-over (Phase 10).
 
 ### Phase 0: Commit the plan and merge `agent_file` — **complete (2026-11-23)**
 
@@ -1024,7 +1197,7 @@ The steps, as planned:
   conflicts to port by hand.
 - **Environment recording in the main PypeIt repo** (section 5.6), by the normal PR
   process: the new `pypeit/pkg/environment.py`, its use in `ScriptBase.init_log`, its
-  tests and documentation, and the optional `pypeit_version` options.  It must be merged
+  tests and documentation, and the new `pypeit_version` options.  It must be merged
   before the Phase 8 check, which looks for `versions.json` and `environment.json` in
   the cloud job's results.
 - **The `construct_template.rst` path** in the main PypeIt repo.  It points at
@@ -1054,10 +1227,11 @@ The steps, as planned:
 
 ### Phase 3: Dataset configuration
 1. Add `src/pypeit_test/config.py`: the dataclass schema, the TOML loader and the
-   validation.  Validation includes parsing every input file with PypeIt's input-file
-   classes, which replaces the `test_input_files` readers.
+   validation, with the `pypeit_test validate` command.  Validation includes parsing
+   every input file with PypeIt's input-file classes, which replaces the
+   `test_input_files` readers.
 2. Add the templates in `tests/templates/`: `dataset.toml`, `unit/` and `vet/` starter
-   files, and the README with the allowed topic file names.
+   files, and the README with the conventional topic file names.
 3. Write the converter and the equivalence check.  Generate every `dataset.toml`.
 4. Move the input files into `tests/datasets/<instr>/<setup>/` in their own commit.
    Then point the old runner's file lookups at the new locations.
@@ -1075,26 +1249,36 @@ The steps, as planned:
 ### Phase 4: New engine
 1. Add `src/pypeit_test/steps.py`, porting each `PypeItTest` subclass to a `Step` with
    `requires`, `inputs()`, `command()` and `outputs()`.
-2. Add `TestPlan`, the worker-pool scheduler, `test_state.json`, `timings.json`
-   (seeded from `test_priority_list`), and JUnit-based reporting.  The exit code counts
-   step and pytest failures.
-3. Add the CLI behind `--engine new`:
+2. Add `TestPlan`, the worker-pool scheduler, `test_state.json`, and JUnit-based
+   reporting.  The exit code counts step and pytest failures.
+3. Add the authoritative top-level `timings.json`, seeded from `test_priority_list` and
+   the performance CSV of a recent Nautilus run.  Have every run write
+   `REDUX_OUT/timings.json`.  Add `pypeit_test timings` and its significance thresholds,
+   and include its comparison in each run's report (section 5.4).
+4. Add the CLI behind `--engine new`:
    - the strict `-i`/`-s` rules;
    - `--steps`, `--reuse` and `--no-deps`;
    - `plan [--json]`;
    - the global `pypeit_tests` stage.
-4. Log through `pypeit.log` in all new engine code (section 5.6).
-5. Move the QL calibrations into each dataset's workdir (`build_ql_calibs`).
-6. Add harness tests for the engine, using stub steps in a fake `PYPEIT_TST` tree:
+5. Log through `pypeit.log` in all new engine code (section 5.6).
+6. Move the QL calibrations into each dataset's workdir (`build_ql_calibs`).
+7. **Settle open question 1** (section 5.8), record the answer as a decision, and
+   implement running tests on unregistered datasets.  Add harness tests for it, using a
+   fake raw directory that isn't in the registry.
+8. Add harness tests for the engine, using stub steps in a fake `PYPEIT_TST` tree:
    the selection rules, plan expansion and step dependencies, the scheduler,
-   `test_state.json`, `--reuse` and `--no-deps`, reporting and the exit code, and
-   `plan --json` (section 5.7).  Add `pypeit_test plan --json all` to CI.
-7. **Check:**
-   - `pytest tests/harness` passes, locally and in CI, without raw data;
+   `test_state.json`, `--reuse` and `--no-deps`, reporting and the exit code,
+   `plan --json`, and `pypeit_test timings` on synthetic timing files (section 5.7).
+   Add `pypeit_test plan --json all` to CI.
+9. **Check:**
+   - `pytest --pyargs pypeit_test` passes, locally and in CI, without raw data;
+   - `pypeit_test reduce` runs on at least one unregistered setup in `RAW_DATA`;
    - on a full local run, `--engine new` reproduces the `reduce afterburn ql` results of
      `--engine old`, or of a recent dev-suite `develop` run with the same PypeIt
      version: the same steps pass, with products in the same places;
-   - `plan --json` lists the right raw directories for a few selections.
+   - `plan --json` lists the right raw directories for a few selections;
+   - a run writes `REDUX_OUT/timings.json`, and its report includes the comparison with
+     the authoritative copy.
 
 ### Phase 5: pytest infrastructure and a pilot dataset
 1. Add to `tests/conftest.py`, with the code behind it in the package:
@@ -1102,46 +1286,58 @@ The steps, as planned:
      `config`, `scratch`, `find_one`/`find_all`, path checks);
    - `--redux_out`;
    - the `requires_steps` marker handling;
-   - the collection rules for top-level runs: `vet/` directories only with
-     `--redux_out`, and a clear failure naming the raw directory when a unit test's raw
-     data is missing (section 5.1).
-2. Create `src/pypeit_test/helpers/` with the first helper modules.
+   - the collection rule for top-level runs: `vet/` directories only with
+     `--redux_out`;
+   - a clear failure naming the raw directory when a unit test's raw data is missing,
+     raised by the `dataset` fixture when the test runs, not at collection (section 5.1).
+2. Create `src/pypeit_test/helpers/` with the first helper modules, and their harness
+   tests, using synthetic PypeIt products and stubs for the raw-frame readers ("Testing
+   the helpers", section 5.7).  Set up the shared fixtures that build synthetic
+   products, so later helpers can reuse them.
 3. Pilot with `shane_kast_blue/600_4310_d55`, the dataset with the most vet coverage:
    - migrate all of its unit and vet tests into its `unit/` and `vet/` directories;
    - split the tests it shares with gnirs and deimos;
    - wire the UNIT and VET stages into the new engine.
 4. Start a migration ledger, a table in `tests/MIGRATION.md`.  It maps every old test
    function to its new location(s), marked as dropped or moved where applicable.
+   - Until Phase 7 finishes, the tests not yet migrated in `tests/unit/` and
+     `tests/vet/` run only under `--engine old`, as global pytest runs.  The new engine
+     runs only the migrated per-dataset tests.
 5. Add harness tests for the plugin with pytest's `pytester` fixture: the `dataset`
    fixture, the `DatasetContext` path checks, `find_one`/`find_all`, `requires_steps`,
-   and the collection rules, including the failure for missing raw data (section 5.7).
+   the collection rule for `vet/`, and the fixture's failure for missing raw data
+   (section 5.7).
 6. **Check:**
-   - the new harness tests pass in CI;
+   - the new harness tests pass in CI, including a passing and a failing case for each
+     check helper;
    - `pypeit_test all --engine new -i shane_kast_blue -s 600_4310_d55` runs this
      dataset's unit and vet tests, in minutes;
    - `--steps flux --reuse` runs only the flux step and its vet files;
-   - plain `pytest` at the top level runs the harness tests and the pilot's unit tests,
+   - plain `pytest` at the top level runs the pilot's unit tests (and no harness tests),
      and the pilot's unit tests fail with a clear message if its raw data is moved away;
    - the old global vet run still passes for the rest.
 
 ### Phase 6: Migrate the vet tests
 1. One instrument, or a few, per branch.  For each test function:
-   - move its logic into `src/pypeit_test/helpers/` if more than one dataset uses it;
+   - move its logic into `src/pypeit_test/helpers/` if more than one dataset uses it,
+     and add or update that helper's harness tests (section 5.7);
    - write the per-dataset tests in the topic files, with `requires_steps` markers;
    - split cross-dataset tests;
-   - replace fragile references with `find_one` and reference values;
+   - replace fragile references with `find_one` and reference values; take any new
+     reference values from a local dev-suite run of the dataset (decision 27);
    - move mini-pipeline tests to `scratch`;
    - remove the old test from `tests/vet/`;
    - update the ledger.
 2. Sync from the dev suite before each branch.  Port any conflicting upstream vet-test
    changes into the new files.
-3. **Check, per branch:** the migrated datasets pass under `--engine new`, and the
-   ledger has no unmapped entries for them.  **At the end:** `tests/vet/` holds no
-   tests.
+3. **Check, per branch:** the migrated datasets pass under `--engine new`; every helper
+   the branch adds or changes has harness tests, which pass in CI; and the ledger has no
+   unmapped entries for them.  **At the end:** `tests/vet/` holds no tests.
 
 ### Phase 7: Migrate the unit tests
-1. Same procedure, into `unit/`.  Add data-only datasets for the roughly 15 raw
-   directories used only by unit tests.  Split the generic sweeps (`test_load_images`,
+1. Same procedure, into `unit/`, including harness tests for every helper added or
+   changed.  Add data-only datasets for the roughly 15 raw directories used only by unit
+   tests.  Split the generic sweeps (`test_load_images`,
    `test_setups`, `test_spectrographs`, `test_construct_basename`) into per-dataset
    files.
 2. Move every unit test that doesn't use its dataset's raw data to the main PypeIt repo,
@@ -1153,8 +1349,10 @@ The steps, as planned:
 
 ### Phase 8: Cloud
 1. Add `tools/mirror_raw_data` and the S3 remote in `nautilus/rclone.conf`.  Mirror
-   `RAW_DATA` to S3, and decide how the mirror is kept current (by hand before runs, or
-   a scheduled Nautilus job).
+   `RAW_DATA` to S3, as settled by open question 8.  Give the tool its local mode
+   (Google Drive to a developer's `RAW_DATA`, whole or by instrument and setup), and
+   delete `pypeit_syncraw` (decision 28).  Add harness tests for its selection logic,
+   with rclone stubbed out.
 2. Add the FETCH, UPLOAD and CLEANUP stages and `--cloud`/`--fetch`/`--upload`/
    `--cleanup` (section 5.5), including:
    - the disk budget and fetching ahead;
@@ -1179,8 +1377,8 @@ The steps, as planned:
 
    **and on Nautilus, against the temporary repository:**
    - a `shane_kast_blue` job downloads about 40 MB from the mirror, passes, uploads its
-     logs, results, `versions.json` and `environment.json`, and leaves no raw data or
-     products on the pod;
+     logs, results, `versions.json`, `environment.json` and updated `timings.json`, and
+     leaves no raw data or products on the pod;
    - a job interrupted partway and rerun with `--resume` completes without repeating
      the finished datasets;
    - a full `all` job passes and matches the local new-engine results.
@@ -1196,36 +1394,84 @@ The steps, as planned:
    datasets and tests go to `PypeIt-test`.
 2. **Do the final sync** from `devsuite/develop` and port what it flags.
 3. **Remove the old harness from `PypeIt-test`**: the dicts, `setups.py`, `registry.py`,
-   the old runner and its `print()`-based reporting, `pypeit_tests.py`, the converter,
-   `test_priority_list`, `tools/sync_devsuite`, `--engine`, and the empty `tests/unit/`
-   and `tests/vet/`.  Rewrite the README and AGENTS for the final layout.
-4. **Clean the history** in a fresh clone (section 3, "Cleaning the history"), with the
+   the old engine's code path and its `print()`-based reporting, `pypeit_tests.py`, the
+   converter, `test_priority_list`, `tools/sync_devsuite`, `--engine`, the migration
+   ledger `tests/MIGRATION.md` (decision 30), and the empty `tests/unit/` and
+   `tests/vet/`.  `runner.main` stays as the entry point of the `pypeit_test` command,
+   now with only the new engine behind it.  Rewrite the README and AGENTS for the final
+   layout.
+4. **Add the documentation directory** (decision 29).  A top-level `doc/` holds
+   `PypeIt-test`'s documentation, written to be included in PypeIt's own documentation:
+   - **The user-facing material:** installing `PypeIt-test`, running `pypeit_test`,
+     adding a dataset, the cloud workflow, and the harness tests.  `README.rst` keeps a
+     short overview and points to `doc/`.
+   - **Release notes**, in place of the carried-over `CHANGES.rst`, which is removed.
+     They start at publication and follow PypeIt's practice of one file per release.
+
+   `doc/` is already in the history keep-list used in the next step.
+5. **Clean the history** in a fresh clone (section 3, "Cleaning the history"), with the
    keep-list extended for any new top-level paths.  Check the `git log --follow` counts
    and run `pypeit_test` on one dataset from the cleaned clone.  This permanently ends
    merging from the dev suite.
-5. **Publish** by pushing the cleaned history to a new, empty `pypeit/PypeIt-test`.
+6. **Publish** by pushing the cleaned history to a new, empty `pypeit/PypeIt-test`.
    - CI now runs there.
    - Change the default `--dev_fork` in `gen_kube_devsuite` to the new repository.
+   - The first release-notes entry in `doc/` records the publication.
    - Remove the pre-release note from the README.
    - Delete the temporary personal repository.
-6. **Main PypeIt repo.**  Switch every reference to dev-suite data, input files or test
-   paths to `PYPEIT_TST` and the per-dataset layout, and add a release-notes entry.  The
-   references:
+7. **Branches after cut-over: `develop` now, `main` at the next PypeIt release.**
+   - **The convention to match.**  The dev suite has a stable `main` branch, paired with
+     PypeIt's `release` branch, and a `develop` branch, paired with PypeIt's `develop`.
+     `PypeIt-test` follows the same convention.
+   - **At publication, `PypeIt-test` has only `develop`**, which is also its default
+     branch on GitHub.  It is built and tested against PypeIt's `develop`, so it isn't
+     yet a valid partner for PypeIt's `release` branch.
+   - **Its `main` is created by hand at the next update of PypeIt's `release` branch**,
+     from the `PypeIt-test` `develop` commit that passes against that release.  From
+     then on, `main` is updated at each PypeIt release, as the dev suite's `main` is
+     today.  The GitHub default branch then switches to `main`, as in the dev suite.
+   - **Until then, the dev suite's `main` keeps testing PypeIt's `release` branch**, for
+     example for bug fixes made on `release`.  So the dev suite's `main` keeps its testing
+     code until `PypeIt-test` has a `main`: step 9.2 removes it from the dev suite's
+     `develop` only.  It leaves `main` when `main` is next updated from `develop`, after
+     `PypeIt-test`'s `main` exists.
+   - `gen_kube_devsuite` already defaults to the `develop` branch of both repositories
+     (`-p/--pypeit_branch`, `-d/--dev_branch`), so nothing changes there.
+   - **CI follows the same pairing.**  Until `main` exists, CI installs PypeIt's
+     `develop`.  Once it does, CI on `main` installs PypeIt's `release` branch, and CI on
+     `develop` keeps installing PypeIt's `develop`.
+   - **`main` eventually pins a minimum PypeIt release** in its `pypeit[dev]` requirement
+     (decision 24).  `develop` stays unpinned.
+8. **Main PypeIt repo.**  Switch every reference to dev-suite data, input files or test
+   paths to `PYPEIT_TST` and the per-dataset layout, and add a release-notes entry.
+   These changes go to PypeIt's `develop`.  Its `release` branch keeps its `PYPEIT_DEV`
+   references, matching the dev suite's `main`, and picks the changes up at its next
+   update, which is also when `PypeIt-test` gets its `main` (step 7).  The references:
    - `doc/scripts/make_example_files.py`, whose `.pypeit` files are now at
      `tests/datasets/<instr>/<setup>/`;
    - the `doc/dev/*config.rst`, `*frames.rst` and `slitmask_ids.rst` pages, which point
      at `${PYPEIT_DEV}/unit_tests/...` and now need the matching dataset `unit/`
      directories;
-   - `doc/include/dev_suite_readme.rst`, which becomes `PypeIt-test`'s README, including
-     its installation step;
+   - **the documentation sync** (decision 29).  Today `doc/Makefile` fetches one file,
+     the dev suite's `README.rst`, from its `main` branch on GitHub (with `wget`, into
+     `doc/include/dev_suite_readme.rst`).  It instead fetches `PypeIt-test`'s `doc/`
+     directory.
+     - Fetching a directory rather than one file needs a different mechanism, e.g. a
+       GitHub archive of `doc/`, or a list of files; it is chosen when the PR is written.
+     - The source follows the branch pairing in step 7.  PypeIt's `develop` docs pull
+       `PypeIt-test`'s `develop` from cut-over.  PypeIt's `release` docs keep pulling the
+       dev suite's `main` README until `PypeIt-test` has a `main`, then switch to it.
+     - The PypeIt pages that include the dev-suite README are updated to include the new
+       pages instead;
    - `pypeit/data/tests/copy_cooked_files.src`, which copies from
      `$PYPEIT_DEV/REDUX_OUT`.
-7. **Dev suite.**
+9. **Dev suite.**
    1. Merge `dev-suite-restructure` into `develop`, which brings this plan into
       `claude_prompts/` as part of the historical record (decision 12).  Then delete the
       branch.
-   2. Remove the testing code and inputs; nothing else in the dev suite is moved or
-      reorganized.  Rewrite the testing sections of `README.rst` and `AGENTS.md` to point
+   2. Remove the testing code and inputs from the dev suite's `develop` (its `main` keeps
+      them until `PypeIt-test` has a `main`; step 7).  Nothing else in the dev suite is
+      moved or reorganized.  Rewrite the testing sections of `README.rst` and `AGENTS.md` to point
       at `PypeIt-test`, and drop the test-related patterns (`nautilus/...`,
       `unit_tests/*.sorted`) from `.gitignore`.  The dev suite keeps `PYPEIT_DEV` for the
       development-only material.
@@ -1244,7 +1490,7 @@ The steps, as planned:
         ├── CLAUDE.md
         ├── README.rst                # points at PypeIt-test for testing
         ├── REDUX_OUT_C/
-        ├── claude_prompts/           # including this plan, from step 7.1
+        ├── claude_prompts/           # including this plan, from step 9.1
         ├── deprecated/
         ├── fix_xshooter_names.py
         ├── pypeitdev/
@@ -1258,8 +1504,9 @@ The steps, as planned:
    3. Rewrite the skills that operate on the test suite (`add-devsuite-setup`,
       `run-dev-suite`, and the dev-suite parts of `new-spectrograph`) for `PypeIt-test`
       and the new engine.
-8. **Check:**
-   - a fresh clone of `pypeit/PypeIt-test`, installed with `pip install -e .`, passes
+10. **Check:**
+   - a fresh clone of `pypeit/PypeIt-test`, installed with `pip install -e .` over a
+     `pypeit[dev]` install, passes
      `pypeit_test all` locally and on Nautilus, and its CI passes;
    - the main repo's `cd doc ; make html` builds with `PYPEIT_TST` set;
    - the acceptance criteria in section 7 are all met.
@@ -1277,21 +1524,28 @@ The steps, as planned:
   minutes and runs exactly that dataset's tests.
 - **Narrow re-runs.**  `pypeit_test afterburn vet --steps flux --reuse -i gemini_gmos`
   re-runs only the flux step and the vet files that depend on it.
+- **Unregistered datasets.**  A developer can run `pypeit_test` stages on a setup that
+  is in `RAW_DATA` but not registered, in the way settled in Phase 4.
 - **Unit tests from the top level.**  With all of `RAW_DATA` present, plain `pytest` at
-  the top level runs the harness tests and every dataset's unit tests.  A unit test
-  whose raw data is missing fails, naming the missing directory.
+  the top level runs every dataset's unit tests, and only those.  A unit test whose raw
+  data is missing fails, naming the missing directory.
 - **Small, clean cloud jobs.**  A cloud job for `shane_kast_blue` downloads about 40 MB,
   not 90 GB, uploads its logs, results, `versions.json` and `environment.json`, and
-  leaves no data on the pod.
-- **Recorded environment.**  Every PypeIt script that writes a log file logs its
-  explicit dependencies and writes its full environment next to the log.  Every test run
-  writes `versions.json` and `environment.json`.
+  leaves no raw data or reduction products on the pod.  (The shared PypeIt cache stays,
+  by design; section 5.5.)
+- **Timings.**  Every run writes `REDUX_OUT/timings.json` and reports how it differs from
+  the authoritative top-level `timings.json`.
+- **Recorded environment.**  Every PypeIt script that calls `init_log` logs its explicit
+  dependencies, and one that writes a log file also writes its full environment next to
+  it.  Every test run writes `versions.json` and `environment.json`.
 - **Packaged and tested.**  `PypeIt-test` installs with `pip install -e .`, and the
   `pypeit_test` command runs from any directory.  The harness tests cover each harness
-  component, need no raw data, and pass in CI.
+  component and every helper, need no raw data, and pass in CI with
+  `pytest --pyargs pypeit_test`.  Each check helper is tested with values that should
+  fail as well as values that should pass.
 - **Self-containment.**
-  - Every unit and vet test lives in a dataset directory.  The harness tests in
-    `tests/harness/` are the only other tests.
+  - Every unit and vet test lives in a dataset directory under `tests/`.  The only other
+    tests are the harness tests, in `src/pypeit_test/tests/`.
   - None of them reads outside its own dataset; the `DatasetContext` path checks
     enforce this.
 
@@ -1356,14 +1610,14 @@ The steps, as planned:
   decision 16).  For example, `grab_img` becomes a central helper, and each dataset has
   its own `test_load_image`.
 - **Refinement:** each dataset directory has a `unit/` and a `vet/` subdirectory, each
-  holding several test files named by topic from a fixed list (e.g.
-  `vet/test_wavelengths.py`).  This replaces the single `test_unit.py` and `test_vet.py`
+  holding several test files named by topic from a conventional list (e.g.
+  `vet/test_wavelengths.py`; decision 26).  This replaces the single `test_unit.py` and `test_vet.py`
   files proposed at first.
 - **Rationale:** a dataset directory then holds everything about that dataset, its
   configuration, input files and tests.  The helpers keep the shared logic in one place.
   A single test file per stage would grow too large for datasets that are tested in many
-  ways.  Topic files keep each dataset's tests organized, and the fixed names keep them
-  consistent across datasets.
+  ways.  Topic files keep each dataset's tests organized, and the conventional names keep
+  them consistent across datasets.
 
 ### 6. Where the development happens
 - **Question:** Should the refactor be done as a series of PRs in
@@ -1396,7 +1650,7 @@ The steps, as planned:
 - **Rationale:** the `dev/` moves, their `.gitignore` patterns, the `REDUX_OUT_C/`
   question and the dev-suite documentation updates would all be thrown away.  At
   cut-over, the dev suite's testing code is simply removed; its development-only material
-  stays where it is (Phase 10, step 7.2).
+  stays where it is (Phase 10, step 9.2).
 
 ### 8. `wavecalib/`
 - **Question:** What happens to `wavecalib/` (wavelength-calibration tests with 23 MB of
@@ -1408,7 +1662,7 @@ The steps, as planned:
   - treat it as development material.
 - **Decision:** drop it from `PypeIt-test`.  It stays in the dev suite, including after
   cut-over: it is not among the testing files removed from the dev suite in Phase 10,
-  step 7.2.
+  step 9.2.
 - **Rationale:** it hasn't run in a long time, and the per-dataset vet wavelength tests
   cover wavelength solutions.  Dropping it also takes the cleaned history from 23.8 MiB
   to 1.88 MiB.
@@ -1495,8 +1749,9 @@ The steps, as planned:
 - **Question:** What should the single top-level directory for testing code and inputs be
   called?
 - **Options considered:** `tests/`, `devsuite/`, `testing/`.
-- **Decision:** `tests/`.  Decision 16 later moved the harness code itself into
-  `src/pypeit_test/`, so `tests/` holds the test inputs and the tests.
+- **Decision:** `tests/`.  Decisions 16 and 22 later moved the harness code and the
+  harness tests into `src/pypeit_test/`, so `tests/` holds the PypeIt tests and their
+  inputs.
 - **Rationale:** it is conventional and matches the main repo's `pypeit/tests`.
 
 ### 15. Where `RAW_DATA` lives
@@ -1590,7 +1845,7 @@ The steps, as planned:
 - **Rationale:** the explicit list is short enough to read in a log and covers what
   PypeIt depends on directly.  The full list is long, but it is what's needed to
   reproduce an environment exactly, so it goes to a file.
-- **Proposed details, to confirm:**
+- **Details:**
   - optional-group dependencies are logged only when installed, each tagged with its
     groups;
   - the file is written as `<log file stem>.env.json`, only when the script writes a
@@ -1599,17 +1854,127 @@ The steps, as planned:
 
 ### 22. Harness tests
 - **Question:** How is `PypeIt-test`'s own code (the runner, engine, configuration,
-  pytest plugin and tools) tested, and do those tests need real data?
+  pytest plugin, helpers and tools) tested, and do those tests need real data?
 - **Options considered:**
   - data-free tests that run in GitHub Actions;
   - tests that use real raw data, run only locally;
   - both, with the real-data tests marked and skipped in GitHub Actions.
-- **Decision:** data-free harness tests in `tests/harness/`, extending today's
-  `test_pypeit_test.py` and run in GitHub Actions on every push and pull request.  They
-  build what they need in temporary directories: a fake `PYPEIT_TST` tree, stub steps in
-  place of PypeIt scripts, and synthetic logs.  Real-data harness tests, marked and
-  skipped in GitHub Actions, are deferred until the data-free tests prove limiting.
+- **Decision:** data-free harness tests, extending today's `test_pypeit_test.py` and run
+  in GitHub Actions on every push and pull request.  They build what they need in
+  temporary directories: a fake `PYPEIT_TST` tree, stub steps in place of PypeIt scripts,
+  synthetic logs, and, for the helpers, small synthetic PypeIt products and stubs for the
+  raw-frame readers.  Real-data harness tests, marked and skipped in GitHub Actions, are
+  deferred until the data-free tests prove limiting.
+- **Refinement:** the harness tests live inside the package, in
+  `src/pypeit_test/tests/`, and run with `pytest --pyargs pypeit_test`.  This replaces
+  `tests/harness/`, proposed at first.
 - **Rationale:** CI has no access to `RAW_DATA`, and the harness logic (selection,
   scheduling, state, cleanup safety, configuration) can be tested without it.  The
   limitation is that these tests can't show that the harness works with real data; the
   PypeIt tests run by developers exercise that path in the meantime.
+  - Putting them inside the package keeps everything about the harness under `src/`
+    and leaves `tests/` with only PypeIt tests.
+  - Plain `pytest` at the top level then runs only PypeIt tests.
+  - The harness tests aren't affected by the PypeIt-test machinery in
+    `tests/conftest.py`.
+  - The layout matches the main PypeIt repo's `pypeit/tests/`.
+
+### 23. Phase commits and review
+- **Question:** How does the team review the work while `PypeIt-test` accepts no pull
+  requests?  (Open question 2.)
+- **Options considered:**
+  - review-only pull requests in the temporary repository;
+  - links to pushed branches, discussed elsewhere;
+  - review at phase boundaries.
+- **Decision:** the team is asked to review the code at the end of each phase.  Every
+  commit subject starts with its phase (e.g. `Phase 2: ...`), so one phase's commits can
+  be listed with `git log --grep '^Phase 2:'`.  No tags are added.
+- **Rationale:** most feedback is expected at cut-over (Phase 10), so lightweight
+  reviews at phase boundaries are enough.  The phase prefix makes each review's commits
+  easy to isolate.
+
+### 24. Development install and Python versions
+- **Question:** What does `PypeIt-test` require of PypeIt and of Python?  (Open
+  question 3.)
+- **Options considered:**
+  - plain `pypeit`, unpinned;
+  - `pypeit[devsuite]`, the extra that lists `psutil`;
+  - `pypeit[dev]`.
+- **Decision:** development always uses a `pypeit[dev]` install, which is
+  `PypeIt-test`'s declared dependency.  `PypeIt-test` supports the same Python versions
+  as PypeIt.  `develop` stays unpinned.  `main`, once it exists (Phase 10, step 7),
+  eventually pins a minimum PypeIt release.
+- **Rationale:** the `dev` extra already includes everything the harness uses (pytest,
+  pytest-qt, psutil) and the tools PypeIt's own developers use.  Matching PypeIt's Python
+  range avoids supporting combinations PypeIt doesn't.
+
+### 25. Timings
+- **Question:** Where does `timings.json` live, and how is it updated?  (Open
+  question 5.)
+- **Options considered:**
+  - committed, and updated by every run;
+  - local only, with a committed default;
+  - one committed, authoritative copy, compared against each run's measurements.
+- **Decision:** one authoritative `timings.json`, specific to Nautilus runs, committed
+  at the top level.  Every run writes an updated copy to `REDUX_OUT/timings.json`.  A
+  tool, `pypeit_test timings`, reports significant differences between the two, and
+  every run's report includes that comparison.  A developer decides whether to update the
+  authoritative copy, as part of a pull request.  Local runs write and compare too; the
+  developer judges whether a local comparison is meaningful.
+- **Rationale:** one committed copy gives every run the same ordering and disk budget,
+  without a commit after every run.  The comparison shows when the committed values have
+  drifted far enough to be worth updating.
+
+### 26. Topic file names
+- **Question:** Are the conventional topic file names in a dataset's `unit/` and `vet/`
+  directories enforced?  (Open question 6.)
+- **Options considered:**
+  - enforced: `pypeit_test validate` rejects other names;
+  - a convention only.
+- **Decision:** a convention only.  The templates' README lists the usual names, and
+  `pypeit_test validate` doesn't check them.
+- **Rationale:** developers shouldn't be restricted in the kinds of tests they add for an
+  instrument.
+
+### 27. Reference values for replaced comparisons
+- **Question:** Where do the stored reference values that replace cross-dataset
+  comparisons come from?  (Open question 7.)
+- **Decision:** from local dev-suite runs of the datasets concerned, done by the
+  developer migrating the test, who extracts the values to use.
+- **Rationale:** the values must come from a known-good reduction of exactly those
+  datasets, and a targeted local run provides that.
+
+### 28. Syncing raw data
+- **Question:** What happens to `pypeit_syncraw`, whose remotes are hard-coded per
+  developer?  (Open question 9.)
+- **Options considered:**
+  - keep it as it is;
+  - generalize it;
+  - replace it with `tools/mirror_raw_data`.
+- **Decision:** replace it with `tools/mirror_raw_data`, which gains a local mode.  It
+  copies from Google Drive, through the developer's own configured rclone remote, and
+  syncs either everything or only the raw directories of chosen instruments and setups,
+  using the same selection as `pypeit_test plan --json`.  `pypeit_syncraw` is deleted in
+  Phase 8.
+- **Rationale:** the code that fills the S3 mirror is then the same code that fills a
+  local `RAW_DATA`.  Google Drive stays the authoritative source for both.
+
+### 29. Documentation and release notes
+- **Question:** Once `PypeIt-test` has releases paired with PypeIt's, does it keep a
+  changelog, and how is its documentation published?  (Open question 10.)
+- **Decision:** a top-level `doc/` directory in `PypeIt-test` holds its documentation and
+  its release notes, and is pulled into PypeIt's documentation.  This extends how
+  PypeIt's `doc/Makefile` fetches the dev suite's `README.rst` today.
+  - Changing PypeIt's doc build is another main-repo PR (Phase 10, step 8).
+  - The source branch follows the branch pairing.  PypeIt's `develop` docs pull
+    `PypeIt-test`'s `develop` from cut-over.  PypeIt's `release` docs keep pulling the dev
+    suite's `main` README until `PypeIt-test` has a `main`, then switch to it.
+  - The carried-over `CHANGES.rst` is replaced by the release notes in `doc/`.
+- **Rationale:** the test suite's documentation stays next to its code, and readers find
+  it in PypeIt's documentation, as they do today.
+
+### 30. The migration ledger after cut-over
+- **Question:** Is `tests/MIGRATION.md` kept after cut-over?  (Open question 11.)
+- **Decision:** no; it is deleted with the old harness (Phase 10, step 3).
+- **Rationale:** it exists to track the migration.  Once every old test is accounted
+  for, it has no further use, and the history still holds it.
