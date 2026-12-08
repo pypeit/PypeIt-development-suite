@@ -514,3 +514,18 @@ Additional Options
       -w, --show_warnings   Show warnings when running unit tests and vet tests.
                             (default: False)
 
+
+
+Selective calibration-group regression
+--------------------------------------
+
+``unit_tests/test_calib_groups.py`` runs the MOSFIRE ``K_long`` input in fresh
+pytest temporary directories with ``--calib_groups 10:12``. It checks both
+calibration-only and full reductions, retaining shared calibration frames and
+AB backgrounds while excluding standard groups 42 and 43. It requires a
+PypeIt version containing the option added in PypeIt PR #2265. Run it with::
+
+    pytest unit_tests/test_calib_groups.py
+
+The test uses ``$PYPEIT_DEV/RAW_DATA/keck_mosfire/K_long`` and does not reuse or
+modify the normal ``REDUX_OUT`` products.
