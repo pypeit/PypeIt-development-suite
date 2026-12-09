@@ -749,6 +749,10 @@ Conventions:
 - **A dataset with no `[[reduce]]` is data-only.**  It registers raw data used only by
   its `unit/` tests (e.g. `keck_deimos/830G_L_8400`), so every raw directory any test
   touches is a registered dataset.
+- **Development tests** (decision 32).  A directory is a dataset only if it holds a
+  `dataset.toml`.  `development_test = true` puts the dataset in the development tests,
+  which full runs, `-i` and bare `-s` select; without it (the default is false), the
+  dataset is an example for users, run only when named as `-s <instr>/<setup>`.
 - **Shared raw data**: the four NGPS datasets each set
   `raw = "p200_ngps/1.5_2x3"`.
 - **QL calibrations**: `build_ql_calibs` writes into the dataset's own workdir instead of
@@ -1089,56 +1093,8 @@ mirror, either because the bucket is publicly readable or through a repository s
 
 ### 5.8 Open questions
 
-Settled questions move to section 8 as decisions (questions 2, 3, 5, 6, 7, 9, 10 and 11
-became decisions 23–30).  The remaining ones keep their original numbers.
-
-**1. Running tests on unregistered datasets.**  Restore the ability to run `pypeit_test`
-on a setup that is in `RAW_DATA` but not registered (section 2).
-- **What is wanted:**
-  - the developer names the instrument and setup;
-  - the harness confirms that the raw directory exists;
-  - it runs the requested stages (`reduce`, `afterburn`, …);
-  - there are no unit or vet tests.
-- **When it is settled: Phase 4.**  An unregistered dataset is a `Dataset` without a
-  committed `dataset.toml`, so the answer depends on the engine, the step classes and
-  the strict selection rules built there.  Nothing earlier needs it: the old runner
-  doesn't support it today, so Phases 2 and 3 lose nothing.
-- **A starting point.**  The engine builds an in-memory dataset with default settings:
-  - `raw = "<instr>/<setup>"`;
-  - a PREP step that runs `pypeit_setup` on the raw directory, as today's
-    `PypeItSetupTest` does for `shane_kast_blue/600_4310_d55` and the NGPS datasets;
-  - REDUCE on the result;
-  - no UNIT or VET stages.
-- **What must be decided:**
-  - **How it is requested.**  The strict selection rules make an unknown `instr/setup`
-    an error (section 5.3).  An explicit flag (e.g. `--unregistered`) keeps that check
-    for typos while allowing a deliberate request.
-  - **Which `.pypeit` file is used.**  `pypeit_setup` can find several configurations in
-    one raw directory.  Reduce all of them, reduce only one (named on the command line),
-    or let the developer supply their own `.pypeit` file?
-  - **What afterburn can do.**  Most afterburn steps need input files (`.flux`,
-    `.coadd1d`, `.coadd2d`, `.tell`, …) that an unregistered dataset doesn't have.
-    Either afterburn runs only the steps that need no input file, or the developer
-    supplies a `dataset.toml` kept outside `tests/datasets/` (e.g. `--config <path>`).
-    The second option runs the same code path as a registered dataset, and is how a
-    dataset would be tried out before it is registered.
-  - **Instrument names.**  How the instrument maps to a spectrograph when the raw
-    directory is named differently, as with the four NGPS cameras that share
-    `RAW_DATA/p200_ngps`.
-  - **Where results go.**  Unregistered datasets write to `REDUX_OUT/<instr>/<setup>/`
-    like the others.  Should reports mark them as unregistered, and should they be
-    excluded from `timings.json`?
-  - **The cloud.**  FETCH works unchanged if the setup is in the S3 mirror.  The
-    manifest check in `gen_kube_devsuite` must accept unregistered datasets too.
-
-**4. Which of today's `pypeit_test` options the new engine keeps.**  Settle by the start
-of Phase 4.  Section 5.3 lists only the new options.  Today's options include:
-- `-o/--outputdir`, `-t/--threads`, `-r/--report`, `-q/--quiet`, `-v/--verbose`;
-- `--csv` (performance), `--coverage`, `-p/--prep_only`, `--debug`.
-
-Each needs a decision: keep, rename or drop.  Coverage needs the most thought: today
-the runner combines the `.coverage` files of its subprocesses, and the Nautilus job
-passes `--coverage`.
+Settled questions move to section 8 as decisions (questions 1, 2, 3, 4, 5, 6, 7, 9, 10 and
+11 became decisions 23–32).  The remaining ones keep their original numbers.
 
 **8. Running the S3 mirror, and who can read it.**  Settle by the start of Phase 8.
 - Who runs `tools/mirror_raw_data` to update the S3 mirror, and is it scheduled or run
@@ -1264,7 +1220,9 @@ The steps, as planned:
 6. Move the QL calibrations into each dataset's workdir (`build_ql_calibs`).
 7. **Settle open question 1** (section 5.8), record the answer as a decision, and
    implement running tests on unregistered datasets.  Add harness tests for it, using a
-   fake raw directory that isn't in the registry.
+   fake raw directory that isn't in the registry.  *Settled as decision 32: every
+   dataset has a committed `dataset.toml`, and the `development_test` flag decides
+   whether it is part of the development tests.*
 8. Add harness tests for the engine, using stub steps in a fake `PYPEIT_TST` tree:
    the selection rules, plan expansion and step dependencies, the scheduler,
    `test_state.json`, `--reuse` and `--no-deps`, reporting and the exit code,
@@ -1272,13 +1230,46 @@ The steps, as planned:
    Add `pypeit_test plan --json all` to CI.
 9. **Check:**
    - `pytest --pyargs pypeit_test` passes, locally and in CI, without raw data;
-   - `pypeit_test reduce` runs on at least one unregistered setup in `RAW_DATA`;
-   - on a full local run, `--engine new` reproduces the `reduce afterburn ql` results of
-     `--engine old`, or of a recent dev-suite `develop` run with the same PypeIt
-     version: the same steps pass, with products in the same places;
+   - a dataset without `development_test = true` (e.g. a hand-written `dataset.toml` for
+     a raw setup in `RAW_DATA` that has none) is left out of a full run and of `-i`, and
+     `pypeit_test reduce --engine new -s <instr>/<setup>` runs it;
+   - on a local subset, `--engine new` reproduces the `reduce afterburn ql` results of a
+     local `--engine old` run of the same datasets with the same PypeIt version: the same
+     steps pass, with products in the same places.  The subset is the four datasets of
+     Phase 3's check (`shane_kast_blue/600_4310_d55`, `gemini_gnirs_echelle/32_SB_SXD`,
+     `keck_deimos/830G_M_8500`, `gemini_gmos/GS_HAM_R400_860`), which between them run
+     every step kind except the datacube steps.  Optionally, the gaps can be narrowed
+     with `keck_nires/ABpat_wstandard` (the QL calibrations built in the dataset's own
+     `QL_CALIB`), `keck_lris_red/long_600_7500_d560` (`ignore_calibs`),
+     `keck_kcrm/large_rl` (the datacube steps) and `p200_ngps_u/1.5_2x3` (a shared raw
+     directory with `pypeit_setup`), checked on whether they pass and where their
+     products land;
    - `plan --json` lists the right raw directories for a few selections;
    - a run writes `REDUX_OUT/timings.json`, and its report includes the comparison with
      the authoritative copy.
+
+   **The full-suite comparison moves to Nautilus.**  A full local run isn't practical, so
+   the comparison over the whole registry is made on Nautilus instead, as soon as the
+   other checks pass.  It doesn't block Phase 5, but it must pass before the new engine
+   becomes the default (Phase 9).
+   - **How:** two Nautilus jobs on the same PypeIt commit, one with today's defaults
+     (`all`, the old engine) and one with `'all --engine new'` passed through
+     `gen_kube_devsuite`'s additional arguments.  Running `all`, rather than only
+     `reduce afterburn ql`, also runs the vet tests on the new engine's products,
+     which is the strongest check that the products are where the tests expect them.
+   - **Pass criteria:** the same steps pass in both, all 337 of them on a clean
+     run; the vet tests give the same results; and any step that fails only under the
+     new engine is explained (e.g. a missing expected output the old engine didn't
+     check for) and fixed, in the step's `outputs()` or in the dataset.
+   - **What it adds over the local subset:** the expected-output checks on every
+     dataset (e.g. the `spec2d` check on all 250 reductions); the datacube steps, the
+     QL calibrations built by `build_ql_calibs`, `calib_only`, and the NGPS datasets'
+     shared raw directory; and the scheduling, failure handling, report, exit status
+     and timings comparison at full scale.
+   - **Upload limitations:** until Phase 8, the job uploads only the report and the
+     performance CSV, not `pypeit_test.log`, `test_state.json` or the updated
+     `timings.json`.  The report holds the timings comparison, and the CSV holds the
+     measurements, so this is enough for the comparison.
 
 ### Phase 5: pytest infrastructure and a pilot dataset
 1. Add to `tests/conftest.py`, with the code behind it in the package:
@@ -1978,3 +1969,58 @@ The steps, as planned:
 - **Decision:** no; it is deleted with the old harness (Phase 10, step 3).
 - **Rationale:** it exists to track the migration.  Once every old test is accounted
   for, it has no further use, and the history still holds it.
+
+### 31. The new engine's command-line options
+- **Question:** Which of today's `pypeit_test` options does the new engine keep?  (Open
+  question 4.)
+- **Decision:**
+  - **Kept unchanged:** `-o/--outputdir`, `-t/--threads`, `-i/--instruments`,
+    `-s/--setups`, `-r/--report`, `-v/--verbose`, `-w/--show_warnings`,
+    `-m/--do_not_reuse_calibs` and `-c/--csv`.
+  - **`-q/--quiet`** is kept, and sets the console log level to warnings and errors
+    only (section 5.6).
+  - **`--coverage`** is kept, with today's behavior: each step's PypeIt script runs under
+    `coverage run`, the pytest stages collect coverage too, and all the data files are
+    combined into one report at the end.
+  - **`-p/--prep_only`** is dropped; `plan` shows what would run, and
+    `--steps pypeit_setup` runs only `pypeit_setup`.
+  - **`--debug`** is dropped; it only restricts a run to `shane_kast_blue`, which
+    `-i shane_kast_blue` does.
+- **Rationale:** the Nautilus job uses `-t`, `-r`, `-o`, `--csv`, `-v` and `--coverage`,
+  and the performance CSV carries memory use as well as time.  The dropped options are
+  covered by the new selection options.
+
+### 32. Datasets outside the development tests
+- **Question:** How does `pypeit_test` run on a setup that is in `RAW_DATA` but has no
+  committed `dataset.toml`?  (Open question 1.)
+- **First answer (2026-12-09, superseded the same day):** `--unregistered` let
+  `-s <instr>/<setup>` name a raw directory with no `dataset.toml`, for which the engine
+  built a default dataset (`pypeit_setup` and reduce, exactly one configuration
+  allowed); `--config <path>` ran a `dataset.toml` kept outside `tests/datasets/`.
+- **Decision:**
+  - **Every dataset is a committed directory with a `dataset.toml`.**  A directory
+    under `tests/datasets/<instr>/<setup>/` without one is not a dataset: it is ignored
+    and can't be run (`pypeit_test validate` lists such directories, without failing).
+    A `dataset.toml` is recognized only in its dataset's directory.  `--unregistered`
+    and `--config` are dropped.
+  - **The `development_test` key** (a top-level boolean in `dataset.toml`, default
+    false) decides whether the dataset is part of the development tests.  Only those
+    are selected by a full run, by `-i <instrument>`, and by a bare `-s <setup>`.
+  - **Other datasets run only when named explicitly**, as `-s <instr>/<setup>`.  Reports
+    mark them "(not in development tests)", and they are left out of `timings.json`
+    (neither measured nor kept in the updated copy).
+  - **They are still validated**: `pypeit_test validate`, run in CI, loads every
+    `dataset.toml` and parses its input files, whatever the flag says.
+  - **Their raw data must be hosted** with the rest of `RAW_DATA` (Google Drive, and the
+    S3 mirror from Phase 8).
+  - **Until cut-over**, the converter writes `development_test = true` into every
+    registry dataset's `dataset.toml`, and the equivalence check fails if one lacks it.
+    Datasets outside the development tests are hand-written, so the converter leaves
+    them alone, and the old engine never runs them.
+- **Rationale:** each dataset directory, in the development tests or not, looks the
+  same and carries its full configuration, so users can check out a directory with its
+  input files and `dataset.toml` for their own testing or learning.  Selection by
+  instrument or setup name keeps meaning "the development tests", so including an
+  example takes an explicit request.  Defaulting to false means a dataset joins the
+  development tests only deliberately; the template sets the key explicitly, and
+  `validate` counts the datasets without it, so one isn't left out by accident.
