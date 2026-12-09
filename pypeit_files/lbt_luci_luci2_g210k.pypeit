@@ -8,19 +8,22 @@
    [[wavelengths]]
         reid_arxiv = lbt_luci2_G210K_22000.fits
         method = full_template
+        n_final = 5 # increases the highest order tried from the default 4 to 5, which works better for this G210K configuration
    [[standardframe]]
         [[[process]]]
-        spat_flexure_correct = True
+            spat_flexure_correct = True # True is the default
+            mask_cr = False # True is the default, but masking is overly aggressive on standards
    [[slitedges]]
-            minimum_slit_length = 120.0   # both of these parameters are necessary to 
-            edge_thresh = 100.0   # reject AFC pinholes and choose only the long-slit.
+            exclude_regions = 1:1917:1980, # for LUCI2 only, mask the channel with reduced gain
+            #minimum_slit_length = 10.0   # default is 10.0, but may need to be adjusted 
+            #edge_thresh = 30.0   # default is 30.0, but may need to be adjusted
 [reduce]
    [[skysub]]
-        global_sky_std = True
+        global_sky_std = False # False is the default
    [[findobj]]
         maxnumber_std = 1
-        maxnumber_sci = 1
-        skip_final_global = True
+        maxnumber_sci = 1 # may need to be adjusted
+        skip_final_global = True # pair-subtraction done in pypeit run
 [scienceframe]
    [[process]]
         spat_flexure_correct = True
