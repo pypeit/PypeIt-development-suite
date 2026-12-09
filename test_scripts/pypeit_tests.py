@@ -501,6 +501,7 @@ class PypeItSensFuncTest(PypeItTest):
         if len(files) == 0:
             self.error_msgs.append(f"Could not find std file matching {self.std_file} in {search_path}")
             self.passed = False
+            return self.passed
         else:
             self.std_file = [str(f) for f in files]
             return super().run()
