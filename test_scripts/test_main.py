@@ -781,12 +781,14 @@ def thread_target(test_report):
 
         passed = True
         for test in test_setup.tests:
+            if not passed:
+                # A test before this one in the setup failed, so this one is skipped.  A skipped
+                # test was never started, so it isn't counted as completed either.
+                test_report.test_skipped(test)
+                continue
+            test_report.test_started(test)
             try:
-                if not passed:
-                    test_report.test_skipped(test)
-                else:
-                    test_report.test_started(test)
-                    passed = test.run()
+                passed = test.run()
             except Exception as e:
                 passed=False
                 test.passed=False
