@@ -613,7 +613,8 @@ pytestmark = pytest.mark.requires_steps('sensfunc', 'flux')
 This marker records which steps a file depends on.  It does not bind tests to datasets;
 the directory does that.
 
-**Each test uses data from one dataset only** (decision 3).
+**Each test uses data from one dataset only** (decision 3, with its amendment for the
+few tests that can't be split).
 - **Cross-dataset tests are split.**  Today's tests that span several setups or
   instruments become one test per dataset.  For example, coadd2d offsets for nires+mosfire
   become a nires test and a mosfire test, and `test_echelles` becomes one test in each
@@ -1577,6 +1578,17 @@ The steps, as planned:
 - **Rationale:** with every test bound to a single dataset, each dataset is a
   self-contained testing path.  Its tests can run as soon as its reduction finishes, and a
   run (or cloud download) for one dataset never needs another.
+- **Amendment (2026-12-10, Phase 6 batch F):** a few tests can't be split without losing
+  what they test: fluxing and coadding the VIS and NIR arms of X-Shooter together, and
+  cross-fluxing its two standard stars (and, in batch C, the HIRES flux/coadd test).
+  Such a test stays in one dataset, which lists the other datasets in `depends_on`; the
+  test names the ones it reads with `requires_datasets` and reaches them through
+  `dataset.dependency(name)`.  The engine runs that dataset's vet tests after those
+  datasets finish.  The test runs only if every dataset it reads is part of the same
+  `pypeit_test` run and succeeded in it; otherwise it is skipped, and the report and log
+  give the reason.  Datasets are never added to a run to satisfy a dependency, so a run
+  or cloud download for one dataset still needs no other.  Use it only when a test
+  can't be split.
 
 ### 4. Data environment variable
 - **Question:** Once the tests leave the dev suite, should `PYPEIT_DEV` still mean "the
