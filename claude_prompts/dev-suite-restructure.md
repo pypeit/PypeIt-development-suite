@@ -1163,7 +1163,7 @@ The steps, as planned:
   suite's `develop` throughout.  Those runs provide the reference results that the new
   engine is compared against (Phases 4 and 9).
 
-### Phase 1: Seed `PypeIt-test`
+### Phase 1: Seed `PypeIt-test` — **complete (2026-12-07)**
 1. Clone the dev suite's `develop` as `PypeIt-test` and rename the remote to `devsuite`
    (section 3).
 2. Add `PypeIt-test` to the VS Code workspace, alongside the dev suite.
@@ -1172,7 +1172,7 @@ The steps, as planned:
 4. **Check:** `git merge-base HEAD devsuite/develop` is `devsuite/develop` itself, i.e.
    the two share history.
 
-### Phase 2: Restructure and package (section 4)
+### Phase 2: Restructure and package (section 4) — **complete (2026-12-08)**
 1. Make commits 1–5 of section 4's commit sequence.
 2. Write `tools/sync_devsuite` and do a first sync from `devsuite/develop`.
 3. Create the temporary public repository in a personal GitHub account, add it as
@@ -1181,7 +1181,7 @@ The steps, as planned:
 4. **Check:** section 4's verification list, including CI and one Nautilus job against
    the temporary repository.
 
-### Phase 3: Dataset configuration
+### Phase 3: Dataset configuration — **complete (2026-12-09)**
 1. Add `src/pypeit_test/config.py`: the dataclass schema, the TOML loader and the
    validation, with the `pypeit_test validate` command.  Validation includes parsing
    every input file with PypeIt's input-file classes, which replaces the
@@ -1202,7 +1202,7 @@ The steps, as planned:
    - a test sync with a dummy upstream change to a `.pypeit` file applies it in the
      dataset directory.
 
-### Phase 4: New engine
+### Phase 4: New engine — **complete (2026-12-10)**
 1. Add `src/pypeit_test/steps.py`, porting each `PypeItTest` subclass to a `Step` with
    `requires`, `inputs()`, `command()` and `outputs()`.
 2. Add `TestPlan`, the worker-pool scheduler, `test_state.json`, and JUnit-based
@@ -1271,7 +1271,7 @@ The steps, as planned:
      `timings.json`.  The report holds the timings comparison, and the CSV holds the
      measurements, so this is enough for the comparison.
 
-### Phase 5: pytest infrastructure and a pilot dataset
+### Phase 5: pytest infrastructure and a pilot dataset — **complete (2026-12-10)**
 1. Add to `tests/conftest.py`, with the code behind it in the package:
    - the `dataset` fixture and `DatasetContext` (`workdir`, `products_dir`, `raw_dir`,
      `config`, `scratch`, `find_one`/`find_all`, path checks);
@@ -1915,6 +1915,22 @@ The steps, as planned:
 - **Rationale:** one committed copy gives every run the same ordering and disk budget,
   without a commit after every run.  The comparison shows when the committed values have
   drifted far enough to be worth updating.
+- **Revised (2026-12-10, after the Phase 4 Nautilus pair):** the comparison judges the
+  run *order*, the only thing the run times are used for.  It reports the rank
+  correlation (Kendall's tau) and the overlap of the 20 slowest datasets, and simulates
+  a run of every dataset, with the updated run times and the run's number of jobs,
+  started in each copy's order; an update is recommended when the authoritative order
+  makes it more than 2% longer.  The per-dataset list of significant changes (25% *and*
+  2 minutes or 100 MiB) is still available, with `pypeit_test timings --details`.
+  - **Why:** run times on Nautilus vary by tens of percent between runs.  The two Phase
+    4 runs, concurrent on different pods, ran at 0.74 and 1.29 times the speed of the
+    seed run, with about ±20% further scatter per dataset, so the per-dataset rule
+    listed 110 "significant" changes.  A common factor changes no ranks, and with 8 jobs
+    both runs' orders gave a simulated wall time within 0.1% of the ideal: no update was
+    needed.
+  - **Disk use** is not part of the order; when it needs updating is decided with the
+    cloud disk budget (Phase 8).  Disk measurements on Nautilus also vary between runs
+    (by up to half).
 
 ### 26. Topic file names
 - **Question:** Are the conventional topic file names in a dataset's `unit/` and `vet/`
