@@ -52,6 +52,19 @@ Read those and modify the Design section and Build prompts as necessary.
 If you have any additional questions, pose them in the Q&A/Design section.
 Use Opus 5.5.  Log your work
 
+5. I have changed my mind in that I don't want to modify the QL GUI to 
+process calibrations.  We will operate under the expectation that these
+were generated some other way.  Please:
+   - Remove the new code that you built for calibrations when executing the current Build prompt #1 (just executed)
+   - Modify the Design and Build prompts as necessary, to account for this change in scope
+
+   If you have any additional questions, pose them in the Q&A/Design section.
+   Use Opus 5.5.  Log your work
+
+6. Do we need the qlview_raw_xx() code in specgtrograph.py and shane_kast.py any further?  If not, remove it.  Also, see my answers to Q16 and Q17 and revise the Design section and Build prompts accordingly.
+If you have any additional questions, pose them in the Q&A/Design section.
+Use Opus 5.5.  Log your work
+
 ### Build
 
 Each step: work in the `pypeit14` env, follow `AGENTS.md` (conventions,
@@ -59,7 +72,7 @@ release notes, docs), run the step's tests, log the work, and stop for my
 review before the next step.  Steps marked (dev) touch only new files in the
 dev suite.  Use Opus 5.5.  Log your work.
 
-1. **Spectrograph hooks** (Design §1, §2).  Add
+1. **Spectrograph hooks** (Design §1, §2).  *Done (Build #1).*  Add
    `Spectrograph.qlview_header_instrument` and `Spectrograph.qlview_frame_type`.
    Switch `_check_instrument_match` and `match_header_name` to the new hook.
    Implement the Kast hooks on the base class plus the blue/red labels and
@@ -74,32 +87,25 @@ dev suite.  Use Opus 5.5.  Log your work.
    `QLView.status()`.  Add the stand-in-plugin tests in a new
    `pypeit/tests/test_qlview_workflow.py`.
 
-3. **`--config` option** (§4).  Factor config loading out of `start()` into
-   `QLView.load_config(path)`, and make "Save Default Config" write to the
-   active file.  Add `pypeit_qlview --config` and pass the path through
-   `launch_qlview`.  Add tests, docs, and release notes.
+3. **`--config` option and calibration docs** (§4, §2).  Factor config
+   loading out of `start()` into `QLView.load_config(path)`, and make "Save
+   Default Config" write to the active file.  Add `pypeit_qlview --config`
+   and pass the path through `launch_qlview`.  Add tests, docs, and release
+   notes.  Add the "Preparing Calibrations" subsection to
+   `doc/quicklook_viewer.rst` (A17), with the Kast blue `pypeit_ql
+   --calibs_only` example, checked by running the command as written.
 
-4. **Build Calibrations, core** (§5.1–5.3, no GUI).  New module
-   `pypeit/display/qlview/calib_builder.py`: select frames, write the vetted
-   `.pypeit` file, detect an existing set, and read the file back.  Add
-   `ReductionBackend.submit_calibrations`.  CI tests use small synthetic
-   Kast FITS files in `tmp_path` (header-only typing).
-
-5. **Build Calibrations, GUI** (§5.4–5.7).  Add the button, the read-only
-   vetting dialog, the rebuild prompt, the Reduction-panel row, and selection
-   of the finished set.  Add the `build_calibrations(confirm, overwrite)`
-   entry point, and disable the button with the remote backend.  Add qtbot tests of the dialog and of the job submission
-   (backend stubbed).  Document the feature in `doc/quicklook_viewer.rst`.
-
-6. **(dev) Real-data and end-to-end tests** (§6.2).  New
+4. **(dev) Real-data and end-to-end tests** (§6.2).  New
    `PypeIt-development-suite/unit_tests/test_qlview_kast.py`, containing:
    - hook-level checks on all Kast files;
-   - the headless RC run on blue `600_4310_d55` only, from an empty
-     calibration root through `build_calibrations(confirm=False)` to a
+   - the headless RC run on blue `600_4310_d55` only.  It uses calibrations
+     built by a fixture with `pypeit_ql --calibs_only` (A16 a; overridable
+     with `PYPEIT_QLVIEW_KAST_CALIB`) and goes from opening `b27` to a
      spec1d.
 
-7. **(dev) User test kit** (§6.3).  A checklist and a launcher script in
-   `claude_prompts/QL/`.  Run it with me.  Final pass:
+5. **(dev) User test kit** (§6.3).  A checklist and a launcher script in
+   `claude_prompts/QL/`.  The launcher prepares the calibrations outside the
+   viewer (§5) before starting it.  Run it with me.  Final pass:
    - `pytest pypeit/tests`;
    - `tox -e codestyle`;
    - `make htmlonly`;
@@ -107,8 +113,9 @@ dev suite.  Use Opus 5.5.  Log your work.
 
 ## Design
 
-Agreed through Q&A/Design rounds 1–3 (Q1–Q15); updated in Prep-Design #4.
-No questions are open.
+Agreed through Q&A/Design rounds 1–5 (Q1–Q17).  Revised in Prep-Design #5:
+the viewer does **not** build calibrations (§5).  Updated in Prep-Design #6
+(A16, A17).  Open question: Q18.
 
 ### 1. Spectrograph hooks (`pypeit/spectrographs`)
 
@@ -117,12 +124,12 @@ No questions are open.
   `hdr.get('INSTRUME')`.  `ShaneKastSpectrograph` returns `VERSION`
   (`kastb`/`kastr`).
 - `Spectrograph.qlview_frame_type(hdr)`: new, generic.  It builds a one-row
-  metadata table from the header (`get_meta_value` for `exptime`, the lamp
-  keys, etc.).  It then runs the class's own `check_frame_type` with the
+  metadata table from the primary-header cards in `self.meta`, read directly
+  rather than with `get_meta_value`, which would log every missing card.  It then runs the class's own `check_frame_type` with the
   default `exprng` values, and returns the first match among bias, arc, flat,
   standard and science, or `'N/A'`.  This keeps the column consistent with
-  PypeIt's typing.  The default parameters are built once per call; measure
-  this and cache only if browsing is slow.  In this project only Kast uses it (A15).  The Keck
+  PypeIt's typing.  The default parameters are built once per call; this
+  costs 2.7 ms, so they are not cached.  In this project only Kast uses it (A15).  The Keck
   columns keep `KOAIMTYP`.
 - Kast, on `ShaneKastSpectrograph`:
   - `qlview_raw_columns`: Frame No (`OBSNUM`, key `FRAMENO`), Object, Img
@@ -134,6 +141,11 @@ No questions are open.
   - `qlview_supported = True` and `qlview_label` "Kast Blue" / "Kast Red".
     `shane_kast_red_ret` stays unsupported.
   - The default `qlview_display_image` already works (2048×350 for blue).
+- The raw-file hooks are the raw-tree columns, not calibration code, and
+  stay (Prep-Design #6).  `qlview_raw_columns`/`qlview_raw_info` are called
+  by `spectrograph_support.build_columns`/`get_header_info` for every listing;
+  the base defaults (`[]`/`{}`) serve unsupported spectrographs.
+  `qlview_frame_type` feeds only Kast's Img Type column (**[Q18]**).
 - Viewer: `_check_instrument_match` and `match_header_name` call
   `qlview_header_instrument`.  The match still compares against
   `header_name`, case-insensitively.
@@ -143,11 +155,14 @@ No questions are open.
 - `doc/quicklook_viewer.rst`:
   - supported instruments;
   - instrument identification, which now goes through the hook;
-  - Build Calibrations;
+  - a new "Preparing Calibrations" subsection (A17).  The viewer needs an
+    existing calibration set; the subsection shows how to make one with
+    `pypeit_ql --calibs_only`, using Shane/Kast blue as the example, and
+    mentions the `run_pypeit -c` alternative;
   - `--config`;
   - the new hooks in the developer section.
-- `doc/releases/3.1.0dev.rst`: Kast support, Build Calibrations, `--config`,
-  and the new hooks.  No breaking changes are expected; re-check at step 7.
+- `doc/releases/3.1.0dev.rst`: Kast support, `--config`, and the new hooks.
+  No breaking changes are expected; re-check at step 5.
 
 ### 3. Viewer usability (generic)
 
@@ -157,8 +172,7 @@ No questions are open.
   enabled only when `'dithpos' in spectrograph.meta`.  This is re-evaluated in
   `_set_spectrograph`.
 - `QLView.status()` returns a JSON-serializable dict: instrument, raw file,
-  calibration set, slit keys, selected slit, calibration-job status, and the
-  reduction rows (id → status, spec1d path).  It is read-only and documented
+  calibration set, slit keys, selected slit, and the reduction rows (id → status, spec1d path).  It is read-only and documented
   as a testing and remote-control aid.
 
 ### 4. Config file option
@@ -172,53 +186,22 @@ No questions are open.
   a Ginga process was already running.
 - A missing file is an error from the script, before Ginga is touched.
 
-### 5. Build Calibrations (generic; A4, A6, A7)
+### 5. Calibrations (prepared outside the viewer; Prep-Design #5)
 
-1. *Selection* (`calib_builder.py`, background thread):
-   - Run `PypeItSetup` on the directory of the selected raw file.
-   - Keep the frames whose configuration matches the selected file and whose
-     type includes a calibration type (bias, dark, arc, tilt, pixelflat,
-     illumflat, trace, lampoffflats, slitless_pixflat).
-   - Science and standard frames are dropped.  Mixed types such as
-     `arc,science` are dropped with a warning.
-2. *Setup letter and directory*: follow `pypeit_ql`.  Use
-   `calib_manifest`/`match_to_calibs`/`merge_setups` against the calibration
-   root, so a new set is `<spec>_<next letter>` and a matching set reuses its
-   letter.
-   - Calibration root: the directory the calibration tree is browsing, or
-     the redux path if none is set.
-   - Write `<root>/<spec>_<X>/<spec>_calib_<X>.pypeit` with
-     `generate_ql_calib_pypeit_files`, the same file `pypeit_ql` writes.
-3. *The vetted file is the source of truth*.  The run uses the `.pypeit`
-   file as written, with no re-typing.  `pypeit_ql` re-types frames even when
-   given a file, so it is **not** used for this step.
-4. *Vetting dialog* (A6, A12), read-only in this pass:
-   - A table of the selected frames: filename, frame type, object, exptime,
-     slit, and lamps.
-   - Buttons: "Open in Editor" (system default app for the file),
-     "Reload", "Run", and "Cancel".
-   - A frame left out or retyped in the file is what gets run.  "Reload"
-     re-reads the file, validating frame types against `FrameTypeBitMask`,
-     and shows errors inline.
-5. *Existing set* (A7 b): if the matching `Calibrations/` already holds
-   files, ask "Use existing" / "Rebuild" / "Cancel".  Rebuild runs with
-   `reuse_calibs=False`.
-6. *Run*: `ReductionBackend.submit_calibrations(pypeit_file)` is new; locally
-   it is the equivalent of `run_pypeit <file> -c -r <setup dir>`.
-   - It runs on a daemon thread and appears as a row in the Reduction panel
-     (type "calib", with a log file and the same polling and timeout).
-   - Done is when `Slits_*`/`WaveCalib_*` exist and the log has no failure.
-     The new set is then selected in the calibration tree, which enables
-     Render Slits.
-   - With the remote backend selected, the button is disabled, with the
-     tooltip "Not available with the remote backend" (A13).  This is
-     re-evaluated when the backend changes in Settings.
-7. *Entry point* (A12): `QLView.build_calibrations(confirm=True,
-   overwrite=False)`.  The button calls it with `confirm=True`, which shows
-   the vetting dialog and the existing-set prompt.  With `confirm=False`, both
-   are skipped: an existing set is reused unless `overwrite=True`, otherwise
-   the job is submitted at once.  The headless test uses `confirm=False`.
-   Progress and errors are reported through `status()`.
+The viewer does not build calibrations.  This reverses A4, and with it
+A6, A7, A12 and A13.  It works, as now, with an existing calibration set
+(`<spec>_<X>/` containing `Calibrations/`), selected in the calibration tree
+or suggested by `recommend_calibrations`.  For Kast, such a set is made with
+either of:
+
+- `pypeit_ql shane_kast_blue --raw_path <raw> --raw_files <bias/arc/flat
+  frames> --calibs_only --redux_path <root>`.  This was tested in
+  Prep-Design #2: 600_4310_d55 → `<root>/shane_kast_blue_A/Calibrations`
+  in 15 s.
+- `pypeit_setup` + `run_pypeit -c` on the afternoon calibrations.
+
+No viewer code is added for this: no `calib_builder.py`,
+`submit_calibrations`, vetting dialog, or `build_calibrations` entry point.
 
 ### 6. Tests
 
@@ -231,11 +214,7 @@ No questions are open.
      - single-slit auto-select;
      - the AB-control toggle;
      - `status()`;
-     - `load_config`/save to the active path;
-     - calib_builder selection and setup-letter logic, on synthetic Kast
-       FITS in `tmp_path`;
-     - the dialog's Reload and validation;
-     - job submission and completion detection (backend stubbed).
+     - `load_config`/save to the active path.
 2. *Dev suite* (A10 b): new `unit_tests/test_qlview_kast.py`, which skips
    without `PYPEIT_DEV`.  No other dev-suite file changes; the
    `build_ql_calibs` item C is dropped (A14).
@@ -243,23 +222,30 @@ No questions are open.
      agrees with `PypeItSetup` frame types; header info has no exceptions.
    - End to end, headless: start Ginga (offscreen, private RC port, killed in
      teardown), start QLView, `load_config` with a temporary config, select
-     `shane_kast_blue`, and open `b27`.  Then run Build Calibrations without
-     the dialog via `build_calibrations(confirm=False)`, poll `status()`,
-     render slits (expect 1, selected), reduce, wait for spec1d, and assert
-     at least one object.  Blue only (A11); red gets the hook-level checks
+     `shane_kast_blue`, open `b27`, and select the prepared calibration set.
+     The set comes from a module-scoped fixture (A16 a) that runs
+     `pypeit_ql shane_kast_blue --calibs_only --redux_path <tmp root>` on the
+     600_4310_d55 calibration frames (every file but the science frames
+     `b24`, `b27`, `b28`; ~15 s).  An environment variable,
+     `PYPEIT_QLVIEW_KAST_CALIB`, may point at an existing
+     `shane_kast_blue_A/` set instead, to skip the build.  Then render slits (expect 1, selected), reduce, poll
+     `status()` until the spec1d exists, and assert at least one object.  Blue only (A11); red gets the hook-level checks
      only.
 3. *User kit* (`claude_prompts/QL/`): `kast_qlview_checklist.md`, with steps
-   and expected results for 600_4310_d55.  `kast_qlview_try.py` writes a
-   scratch config (raw path = dev-suite Kast blue; empty calibration and
-   redux roots in a scratch directory) and runs `pypeit_qlview --config`.
+   and expected results for 600_4310_d55.  `kast_qlview_try.py` prepares
+   the calibrations in a scratch directory with the same `pypeit_ql
+   --calibs_only` command as the test (A16 a), unless given an existing set
+   with `--calib`.  It then writes a
+   scratch config (raw path = dev-suite Kast blue; calibration root = the
+   prepared set's parent; redux root in the scratch directory) and runs
+   `pypeit_qlview --config`.
 
 ### Out of scope (first pass)
 
 - `shane_kast_red_ret`.
-- The remote backend for calibration builds.
+- Building calibrations from the viewer, with any vetting UI (Prep-Design
+  #5).
 - `pypeit_test` framework integration.
-- Editing frames in the vetting dialog (include boxes, frame-type selector);
-  for now, frames are edited in the file.
 - The generic Img Type for the Keck instruments.
 - A red end-to-end test.
 
@@ -313,6 +299,7 @@ afternoon calibrations themselves (with `run_pypeit` or `pypeit_ql`), as it
 does now?  Or should it be able to start a calibration-only run?
 
 A4:  Do not expect the observer to reduce the afternoon calibrations themselves.  Let us try to start a calibration-only run.
+*Superseded by Prep-Design #5: the viewer does not build calibrations.*
 
 **Q5. Branch.**  This is new development, so it should branch from
 `develop`.  You're on `ql_shane_kast`; is that based on `develop`?
@@ -412,6 +399,7 @@ for the first pass.
 A6:  Yes, make it generic.  I think, however, we are going to struggle with
 mis-typed or bad files.  Therefore, we will need to have a way for the user
 to vet the choices.  Either by GUI or by editing a simple (e.g. PypeIt) file.
+*Superseded by Prep-Design #5: the viewer does not build calibrations.*
 
 **Q7. Where the new calibration set goes.**  I propose the directory the
 calibration tree is currently browsing (the "calibration root"), falling back
@@ -420,6 +408,7 @@ should the viewer (a) just select it, (b) ask whether to rebuild with
 `--overwrite_calibs`, or (c) always rebuild?  I recommend (b).
 
 A7:  Yes, go with (b).
+*Superseded by Prep-Design #5: the viewer does not build calibrations.*
 
 **Q8. Testability hook.**  The headless end-to-end test needs to read the
 viewer's state.  May I add a small, JSON-serializable
@@ -480,6 +469,7 @@ headless test needs to skip the dialog.  OK to have a
 
 A12:  Read only + edit the file is enough for now.
 And, yes, the headless should skip the dialog; use the entry point
+*Superseded by Prep-Design #5: the viewer does not build calibrations.*
 
 **Q13. Remote backend.**  The HTTP server is currently removed, and
 `RemoteReductionBackend` only knows how to submit `pypeit_ql` arguments.  OK
@@ -487,6 +477,7 @@ to disable Build Calibrations when the remote backend is selected, with a
 tooltip, until the server returns?
 
 A13: Ok
+*Superseded by Prep-Design #5: the viewer does not build calibrations.*
 
 **Q14. `build_ql_calibs`.**  Given A10 and the new in-GUI Build
 Calibrations, I've dropped the plan to add Kast to the dev suite's
@@ -505,6 +496,59 @@ A15: Agree, for now.
 
 A11–A15 all accept the recommendations; they are folded into the Design
 section and Build steps 5–6.  No new questions.
+
+#### Round 5 (Prep-Design #5)
+
+Calibration building is removed from the scope (Design §5).  A4, A6, A7, A12
+and A13 are superseded.  Two questions follow from this:
+
+**Q16. Calibrations for the tests.**  The dev-suite end-to-end test and the
+user kit now need an existing Kast blue `600_4310_d55` calibration set.
+Where should it come from?
+- (a) Made by the test itself, in a scratch directory, by running
+  `pypeit_ql shane_kast_blue --calibs_only` on the calibration frames
+  (15 s).  This mirrors what an observer does, and is self-contained.
+- (b) Reused from the dev suite's own `reduce` run
+  (`REDUX_OUT/shane_kast_blue/600_4310_d55/shane_kast_blue_A`), with the
+  test skipped if that is absent.  It's faster, but depends on another test
+  having run with the same PypeIt version (datamodel checks).
+
+I recommend (a), with an option to point at an existing set instead.
+
+A16: Let's go with (a).
+
+**Q17. Documenting calibration preparation.**  Should
+`doc/quicklook_viewer.rst` gain a short "Preparing calibrations" subsection?
+It would say that the viewer requires an existing calibration set, and give
+the `pypeit_ql --calibs_only` command (with Kast as the example).  Or is the
+current wording enough?  I recommend the short subsection.
+
+A17: Yes, we should add subsection on this and use Shane/Kast as an example.
+
+#### Round 6 (Prep-Design #6)
+
+A16 (a) and A17 are folded into Design §2, §6.2 and §6.3, and Build steps 3
+and 4.  On the prompt's question about the `qlview_raw_*` code: it is still
+needed, so nothing was removed.
+- These hooks are the raw file-browser columns, not calibration code.
+- `qlview_raw_columns()`/`qlview_raw_info()` are called by
+  `spectrograph_support.build_columns`/`get_header_info` every time the raw
+  tree is listed.
+- The base-class defaults (`[]`/`{}`) are what all unsupported
+  spectrographs fall back on.
+- Without the Kast overrides, the Kast raw tree would show only Name and
+  Last Changed.
+
+**Q18. Img Type column for Kast.**  `qlview_frame_type` (the generic base
+method, ~50 lines) is used only for Kast's Img Type column.  Kast's
+`OBSTYPE` is `OBJECT` for every frame, so this column is the only way to tell
+science frames from arcs/flats/biases in the browser.  It agreed with
+PypeIt's typing for all 95 dev-suite files.  Keep it (my recommendation)?
+Or drop the column, and the method, now that the viewer no longer builds
+calibrations?  Without it you would pick frames by Object name and exposure
+time.
+
+A18:  Ok, let's keep this.
 
 ## Logs
 
@@ -597,3 +641,99 @@ Read A11–A15; all accepted the recommendations.  Design changes:
 
 Build steps 5 and 6 were updated to match.  No new questions; no code
 changed.
+
+### 2026-12-13 — Build #1: Spectrograph hooks (Opus 5.5)
+
+Code (PypeIt repo, branch `ql_shane_kast`, not committed):
+- `spectrograph.py`: new `Spectrograph.qlview_header_instrument(hdr)`
+  (classmethod, default `INSTRUME`).  New `Spectrograph.qlview_frame_type(hdr)`
+  builds a one-row table from the primary-header cards in `self.meta`, cast
+  with the meta data model; compound metadata are tried and skipped on error.
+  It runs `check_frame_type` with the default `exprng` in the order
+  bias/dark/arc/pixelflat/standard/science → 'Bias'/'Dark'/'Arc'/'Flat'/
+  'Standard'/'Science', else 'N/A'.  Cards are read directly instead of with
+  `get_meta_value`, which logs a "Bad Header key" warning for every missing
+  card.  `default_pypeit_par()` costs 2.7 ms, so it is not cached.
+- `shane_kast.py`: hooks on `ShaneKastSpectrograph` (`VERSION`; columns Frame
+  No/Object/Img Type/Grism/Dichroic/Slit/Exp Time; reduced Grism/Dichroic).
+  The red arm overrides them to show Grating + Tilt (`GRTILT_P`).
+  `qlview_supported`/`qlview_label` are set on blue ("Kast Blue") and red
+  ("Kast Red") only; `shane_kast_red_ret` is unchanged.
+- `display/qlview/spectrograph_support.py`: new public
+  `header_matches(spec, hdr)`.  `match_header_name` now takes the **header**,
+  not an `INSTRUME` string (internal API).
+- `display/qlview/qlview.py`: `_check_instrument_match` uses the hooks.
+  Behavior change: a file with no `INSTRUME` (e.g. Kast while DEIMOS is
+  active) is now recognized and the viewer offers the switch.  A header that
+  identifies no instrument still opens without a question.
+- Docs: `doc/quicklook_viewer.rst` (supported instruments, header check,
+  two new hooks).  `doc/releases/3.1.0dev.rst` (Instrument-specific,
+  Testing, Under-the-hood).  No breaking changes: user inputs, parameters,
+  datamodels and scripts are unchanged.
+
+Tests:
+- `pypeit/tests/test_qlview_spectrographs.py`: Kast blue/red added to the
+  `NAMES`/`EXPECTED` tables (+6 header keys).  New tests:
+  - `test_match_header_name` is now parametrized over headers;
+  - `test_label`, `test_kast_red_reticon_not_supported`,
+    `test_qlview_header_instrument`;
+  - `test_kast_image_type` (7 cases × 2 arms), `test_kast_frame_type_bad_exptime`;
+  - `test_check_instrument_match` (8 cases, stand-in plugin plus a
+    `QMessageBox` stand-in).
+
+  189 passed.
+- By-hand check (`claude_prompts/QL/check_kast_types.py <RAW_DATA>`): Img
+  Type versus `PypeItSetup` frame types, plus `match_header_name`, for all 95
+  Kast files in 8 blue/red setups.  **0 disagreements**; 3–12 ms per file.
+  One non-raw file in `shane_kast_red/300_7500_Ne`
+  (`shane_kast_red_300_7500_ArICdIHeIHgINeI.fits`) is commented out by
+  `PypeItSetup` and was skipped.  The `600_7500_d55_ret` files match
+  `shane_kast_red` (both are `kastr`), as expected.
+- Full unit suite: `pytest pypeit/tests` → 1197 passed (3 min 10 s, serial;
+  no `pytest-xdist` in `pypeit14`).
+
+### 2026-12-13 — Prep-Design #5 (Opus 5.5)
+
+Scope change: the viewer will not build calibrations.
+- Code: nothing to remove.  Build #1 added no calibration-building code; it
+  was all planned for the old Build steps 4–5, which had not started.
+  `qlview_frame_type` uses `par['calibrations'][...]['exprng']` only to type
+  frames for the Img Type column, and stays.  Re-checked the diff
+  (`git diff | grep -i calib`).
+- Design:
+  - §5 is replaced by "Calibrations (prepared outside the viewer)", with the
+    `pypeit_ql --calibs_only` / `run_pypeit -c` recipes.
+  - The Build Calibrations parts are removed from §2 docs and release notes,
+    §3 `status()`, and §6.1 tests.
+  - §6.2 end-to-end and §6.3 user kit now start from a prepared set
+    (**[Q16]**).
+  - Out of scope: building calibrations in the viewer.
+  - §1 now describes the `qlview_frame_type` implementation as built (cards
+    read directly; no caching, 2.7 ms).
+- Build: the old steps 4–5 (calibration core and GUI) are deleted, and the
+  rest renumbered: 1 (done), 2 usability, 3 `--config`, 4 dev tests, 5 user
+  kit and final pass.
+- Q&A: A4/A6/A7/A12/A13 marked superseded; Round 5 asks Q16 (calibration
+  source for the tests) and Q17 (a "Preparing calibrations" doc subsection).
+- The scratch set from Prep-Design #2
+  (`/private/tmp/claude-501/s/215167005948/scratchpad/kast_cal/`) is left as
+  is; it is not part of either repo.
+
+### 2026-12-13 — Prep-Design #6 (Opus 5.5)
+
+- Prompt question, whether the `qlview_raw_xx()` code is still needed: yes,
+  and nothing was removed.  `grep` shows the viewer calls
+  `qlview_raw_columns` (`spectrograph_support.build_columns`) and
+  `qlview_raw_info` (`get_header_info`) for every raw-tree listing.  They
+  define the browser columns and are unrelated to calibration building.
+  `qlview_frame_type` is called only by Kast's `qlview_raw_info` (Img Type);
+  kept pending Q18.
+- A16 (a): Design §6.2/§6.3 and Build step 4 now build the Kast blue
+  600_4310_d55 set with `pypeit_ql --calibs_only` (all frames but b24, b27,
+  b28; ~15 s).  The test fixture is overridable with
+  `PYPEIT_QLVIEW_KAST_CALIB`, and the user launcher with `--calib`.
+- A17: Design §2 and Build step 3 now include a "Preparing Calibrations"
+  subsection in `doc/quicklook_viewer.rst`, using Kast blue as the example;
+  the command is to be checked by running it as written.
+- New question Q18 (keep or drop the Kast Img Type column and
+  `qlview_frame_type`).  No PypeIt code changed.
