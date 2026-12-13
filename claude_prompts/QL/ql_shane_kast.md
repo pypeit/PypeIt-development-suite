@@ -737,3 +737,59 @@ Scope change: the viewer will not build calibrations.
   the command is to be checked by running it as written.
 - New question Q18 (keep or drop the Kast Img Type column and
   `qlview_frame_type`).  No PypeIt code changed.
+
+### 2026-12-13 — Build #2: Viewer usability (Opus 5.5)
+
+Starting point: Build #1 committed by the user as `539d430e3 build 1`.
+
+Code (PypeIt repo, not committed):
+- `display/qlview/ui.py`: the "Detect AB Pair" button is kept as
+  `plugin.detect_ab_btn`.  Its tooltip is now set by the plugin.
+- `display/qlview/qlview.py`:
+  - `_can_detect_ab_pair()` (`'dithpos' in spectrograph.meta`) and
+    `_update_ab_controls()` are called from `_set_spectrograph` (a no-op
+    before the GUI exists; `self.detect_ab_btn = None` in `__init__`) and
+    from `build_gui`.  A disabled button's tooltip says to enter the B frame
+    by hand.  `detect_ab_pair_cb` also returns early without dither
+    metadata, for RC calls.
+  - **Deviation from Design §3:** only "Detect AB Pair" is disabled.  The
+    B-frame entry and Clear stay enabled.  Only MOSFIRE defines `dithpos`,
+    and the docs tell DEIMOS/LRIS users to enter B frames by hand;
+    disabling the entry would remove that.  This matches A3(b) ("gray out
+    the button").
+  - `render_slits_cb`: resets `state.active_slit_key` (a stale key from the
+    previous overlay).  With exactly one slit, it calls
+    `slit_list_box.set_index(0)` + `slit_list_box_cb` directly, because
+    Ginga's `ComboBox` fires "activated" only on user interaction (Qt
+    `activated` signal).
+  - Reduction rows store `slit_key` and `raw_path`.
+  - New `status()`: instrument, raw_file (only if it is a file; while
+    browsing, `state.raw_filepath` is `<dir>/*`), b_frame,
+    detect_ab_enabled, calib_set, redux_path, slits, selected_slit,
+    reductions{id: status, text, slit, raw_file, spec1d_path, coadd_path}.
+- Docs: `doc/quicklook_viewer.rst` (AB availability, single-slit selection,
+  the LRIS note, `status()` in the developer section with the
+  `#UNDEFINED` caveat).  `doc/releases/3.1.0dev.rst` (Functionality,
+  Testing).
+
+Tests:
+- New `pypeit/tests/test_qlview_workflow.py` (6 tests, stand-in plugins).
+  It uses a real Ginga `ComboBox`/`VBox` where behavior depends on them:
+  - AB button versus spectrograph switching (DEIMOS/MOSFIRE/Kast);
+  - `detect_ab_pair_cb` without dither metadata (no thread; the entry is
+    kept);
+  - a single slit is selected and highlighted;
+  - with several slits none is selected and a stale selection is cleared;
+  - the initial `status()`;
+  - `status()` with a calibration set, slits and two reductions, checked to
+    be JSON-serializable.
+
+  The qlview tests give 195 passed.
+- Headless smoke test in a real Ginga over RC (`claude_prompts/QL/
+  smoke_qlview_rc.py <Calibrations dir>`, using the Prep-Design #2 scratch
+  set).  MOSFIRE → detect_ab_enabled True.  For Kast blue, b27 opened,
+  calibration set selected and slits rendered → `slits: ["S175"],
+  selected_slit: "S175"`, detect_ab_enabled False.
+- Note for Build #4: over RC, None comes back as the string `"#UNDEFINED"`
+  (Ginga's XML-RPC encoding), so the client must map it.
+- Full unit suite: `pytest pypeit/tests` → 1203 passed (3 min 4 s).
