@@ -11,7 +11,7 @@ try:
     viewer = grc.RemoteClient('localhost', port)
     for i in range(60):
         try:
-            viewer.ping(); break
+            viewer.shell().get_current_workspace(); break
         except Exception:
             time.sleep(0.5)
     sh = viewer.shell()

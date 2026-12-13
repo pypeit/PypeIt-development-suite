@@ -793,3 +793,148 @@ Tests:
 - Note for Build #4: over RC, None comes back as the string `"#UNDEFINED"`
   (Ginga's XML-RPC encoding), so the client must map it.
 - Full unit suite: `pytest pypeit/tests` → 1203 passed (3 min 4 s).
+
+### 2026-12-13 — Build #3: `--config` option and calibration docs (Opus 5.5)
+
+Starting point: Build #2 committed by the user (`0ea0c4b01 Build 2`).
+
+Code (PypeIt repo, not committed):
+- `display/qlview/qlview.py`:
+  - `self.config_file` (the active file, default `CONFIG_FILE`) is set in
+    `__init__`.
+  - New `load_config(path=None)`, factored out of `start()`.  An explicit
+    path must exist (`PypeItError` otherwise) and becomes the active file.
+    It then reads the file, applies paths/filters/timeout, and browses both
+    trees.  `start()` calls `load_config()`.
+  - `create_config_cb` ("Save Default Config") writes `self.config_file`.
+  - `PypeItError` imported.
+- **Bug fix found while testing:** `configparser.ConfigParser()` with its
+  default interpolation rejects `%Y`.  So a config file with the
+  *documented* template keys (`raw_path_template = /data/%Y/%m/%d/spec`)
+  made `start()` fail with `InterpolationSyntaxError`; reproduced with a
+  hand-written file.  Reader and writer now use `interpolation=None`
+  (writer: paths with `%`).  Caveat: a user who escaped `%%Y` to work around
+  this would now get a literal `%%`.  This is unlikely, since the docs never
+  said to escape.
+- `scripts/qlview.py`: `--config FILE`.  `main` checks the file exists
+  (`PypeItError` before Ginga is touched) and calls
+  `launch_qlview(config=Path)`.
+- `display/display.py`: `launch_qlview(config=None)`.  After
+  `start_local_plugin`, it calls `load_config` through the RC shell.
+- Docs (`doc/quicklook_viewer.rst`):
+  - new "Preparing Calibrations" section (`qlview-calibrations`), placed
+    before Typical Workflow, with the Kast blue example (A17) and notes;
+  - a link to it from the "Pick your calibrations" step;
+  - `--config` in Launching and in the Configuration File section ("Save"
+    writes the active file);
+  - the developer Configuration Keys section.
+- Release notes: Documentation Updates, Script Changes, Testing, Bug Fixes.
+- Breaking changes: none.  `--config` is a new optional argument, and the
+  config keys are unchanged.
+
+Checks:
+- Calibration command, run **as written in the docs** in a scratch copy of
+  600_4310_d55 (symlinks):
+
+      cd <raw>; pypeit_ql shane_kast_blue --raw_path . --raw_files b*.fits.gz --calibs_only --redux_path <root>
+
+  rc 0, 14 s, a complete `shane_kast_blue_A/Calibrations`.  The science and
+  standard frames (b24, b27, b28) are listed in the calib `.pypeit` but not
+  processed.  Nothing was written into the raw directory.
+- **Existing `pypeit_ql` problems found (not fixed, outside this step):**
+  1. *(Corrected in Build #4: wrong, not a bug.)* `--raw_path` defaults to
+     the literal string `'current working directory'`.
+     `ScriptBase.parse_args` (via `_fill_parser_cwd`) replaces it with
+     `Path.cwd()` for command-line use; only direct
+     `get_parser().parse_args()` callers see the literal.  The claim came
+     from reading `get_files` without testing.
+  2. Without `--raw_files`, only names ending in `.fits` are taken, so
+     `.fits.gz` (Kast) gives "No files to read!".
+- Headless RC check (`claude_prompts/QL/smoke_qlview_config.py <cfg>`):
+  `start_local_plugin` immediately followed by `load_config` (the
+  `launch_qlview` order) applies the file.  The redux path and
+  `reduction_timeout = 123.0` came from it.  A missing file's error is not
+  returned over RC (`#UNDEFINED`); that is why the script pre-checks.
+
+Tests: `test_qlview_workflow.py` +10 tests:
+- `test_load_config`, `test_load_config_template` (a hand-written `%Y`
+  file; fails without the fix), `test_load_config_missing` (cwd defaults;
+  explicit missing → error, active file unchanged),
+  `test_save_writes_active_config` (incl. a `%` path);
+- `test_qlview_script_config` (parser, pass-through, no launch for a
+  missing file);
+- `test_launch_qlview_config` ×2 (call order on a stand-in shell).
+
+`test_save_default_config` was updated for the active file.  The qlview
+tests give 202 passed.
+- Docs: `make htmlonly` → 0 warnings; the new section and its links (`quicklook`, `pypeit_setup`, `run-pypeit`, `#qlview-calibrations`) resolve in `quicklook_viewer.html`.
+- Full unit suite: `pytest pypeit/tests` → 1210 passed (3 min).
+
+### 2026-12-13 — Build #4 (Opus 5.5)
+
+**`pypeit_ql` fixes (requested with this step).**
+- Problem 1 (the `--raw_path` default) was **not a bug**; see the
+  correction in the Build #3 log.  I checked it from the command line, with
+  no `--raw_path`.  No code was changed.
+- Problem 2 is fixed.
+  - `ql.get_files(raw_files, raw_path, extension='.fits')` now passes
+    `extension` to `grab_rawfiles`.
+  - `main` passes the spectrograph's `allowed_extensions` (`.fits` if None).
+  - Kast `.fits.gz` directories now work without `--raw_files`: 25 files and
+    8 calibration frames, rc 0.
+  - New `test_get_files` in `pypeit/tests/test_ql.py` covers an extension
+    list, the default `.fits`, and listed files.
+  - There is a release-notes Bug Fixes entry.
+- Docs: the "Preparing Calibrations" example is simplified to
+  `pypeit_ql shane_kast_blue --raw_path <dir> --calibs_only --redux_path <root>`.
+  The `--raw_path` caveat is removed.
+
+**Dev-suite test: `unit_tests/test_qlview_kast.py`** (a new file; no other
+dev-suite file changed).
+- It skips everything when `PYPEIT_DEV` is not set (checked: 30 skipped).
+- Hook-level tests run on 7 setups: blue 452/600/830 and red
+  1200_5000_d57, 300_7500_Ne, 600_5000_d46 and 600_7500_d57.
+  `600_7500_d55_ret` (Reticon) is excluded.
+  - A module fixture types each setup with `PypeItSetup`, skipping rows
+    commented out with `#`.
+  - `test_header_match`: `match_header_name` and `header_matches` identify
+    every file.
+  - `test_raw_info`: every column key is present, and Img Type equals the
+    PypeIt type (label of the first of bias/dark/arc/pixelflat/standard/
+    science).
+  - `test_reduced_info`: every reduced-column key is present.
+  - `test_display_image`: one frame per frame type gives a finite 2D image,
+    and all frames give the same shape.
+- `test_display_image_matches_slits`: the b27 display image has the shape
+  `(nspec, nspat)` of the reduced `Slits`, so the overlays register.
+- `test_kast_blue_end_to_end` (blue 600_4310_d55 only):
+  - Fixture `kast_calibrations` runs `pypeit_ql --calibs_only` on all frames
+    except b24, b27 and b28.  `PYPEIT_QLVIEW_KAST_CALIB=<.../Calibrations>`
+    reuses an existing set.
+  - Fixture `qlview` starts `ginga --rcport=<free port>` offscreen, waits
+    until RC answers, starts QLView, and terminates Ginga at teardown.  The
+    Ginga log goes to `tmp_path`.
+  - The test steps:
+    1. Write a private config and `load_config` it (the user's
+       `~/.pypeit/quicklook.cfg` is not used).
+    2. Call `_set_spectrograph`, `open_raw_file(b27)` and `_on_cal_found`.
+    3. Assert the instrument, redux path, raw file and calibration set, and
+       that AB is disabled.
+    4. `render_slits_cb`: one slit, selected.
+    5. `reduce_slit_cb`, then poll `status()` (with `#UNDEFINED` mapped to
+       None) until the reduction is done and has a spec1d.
+    6. Assert `done`, the slit, that the file exists, and that `SpecObjs`
+       has at least 1 object.
+- Result: **30 passed in 29 s**.
+  - The calibrations fixture takes 14 s; the end-to-end test 6 s.
+  - With prebuilt calibrations the file runs in about 15 s.
+- Found while writing it: `grc.RemoteClient` has **no `ping`**.  The
+  earlier smoke scripts' wait loop always failed and simply ran out after
+  30 s.  The test (and both smoke scripts, now fixed) probe with
+  `shell.get_current_workspace()`, as `display.connect_to_ginga` does.
+
+**Checks.**
+- `pytest pypeit/tests`: 1211 passed.
+- `make htmlonly`: 0 warnings.
+
+Stopped for review before Build #5.
