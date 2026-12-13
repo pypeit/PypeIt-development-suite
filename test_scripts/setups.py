@@ -363,6 +363,7 @@ all_setups = {
         '1200B',
         '1200R',
         '1400V',
+        'MXU',
     ],
     'vlt_sinfoni': [
         'K_0.8',
