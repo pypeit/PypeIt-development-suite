@@ -111,6 +111,17 @@ dev suite.  Use Opus 5.5.  Log your work.
    - `make htmlonly`;
    - check the release notes and breaking changes.
 
+### Explore
+
+1. I have successfully run the QL viewer on the Shane/Kast blue data.  
+I have a few questions:
+   - Is it possible to view the 2D reduced images, as one does with `pypeit_show_2dspec`?
+   - Where can I find documents on viewing the 1D spectra?
+   - The labels have a very small font size.  Is this adjustable/configurable?
+
+Discuss these with me in the Q&A/Exploring section.
+Use Opus 5.5.  Log your work
+
 ## Design
 
 Agreed through Q&A/Design rounds 1–5 (Q1–Q17).  Revised in Prep-Design #5:
@@ -250,6 +261,94 @@ No viewer code is added for this: no `calib_builder.py`,
 - A red end-to-end test.
 
 ## Q&A
+
+### Exploring
+
+#### Round 1 (Explore #1)
+
+**E1. Can I view the 2D reduced images, as with `pypeit_show_2dspec`?**
+
+Not from inside the viewer.  QLView has no spec2d display: the reduction row
+offers only "Show Traces" (object traces drawn on the *raw* image) and "Show"
+(the spec1d in Spec1dView).  But every reduction writes a spec2d, e.g.
+
+    kast_qlview_try/redux/DET01_175_<HHMMSS>/b27/Science/spec2d_b27-J1217p3905_KASTb_*.fits
+
+and `pypeit_show_2dspec` can display it in the **same** Ginga window,
+because both use the default RC port (9000).
+
+**Caution:** by default `pypeit_show_2dspec` *deletes every Ginga
+channel* before it draws (`display.show_image(clear=True)` →
+`clear_all()`).  That closes the QuickLook channel and its QLView panel,
+along with any Spec1D channels.  Use `--no_clear`:
+
+    pypeit_show_2dspec <spec2d file> --no_clear
+
+It adds channels named `sciimg-DET01`, `skysub-DET01`, `sky_resid-DET01` and
+`resid-DET01`, with the slit edges and traces, next to QuickLook.  (Add
+`--prefix b27_` to keep the channels of several frames apart.)
+
+Options for making this easier — tell me which, if any, you want:
+- (a) **Docs only.**  Add a short "Viewing the 2D reduction" note to
+  `doc/quicklook_viewer.rst`, with the `--no_clear` command and the
+  warning.
+- (b) **A "Show 2D" button** in each reduction row.  It would run the same
+  display code as `pypeit_show_2dspec --no_clear --prefix <reduction id>_`
+  on the run's spec2d, in the same Ginga.  This is a moderate change; I would
+  call the existing display functions rather than copy the script.
+- (c) Both.
+- Separately: should `pypeit_show_2dspec` leave the QuickLook channel
+  alone, even without `--no_clear`?  This is a small change to a
+  general-purpose script, so I am only raising it.
+
+**E2. Where is viewing the 1D spectra documented?**
+
+- `doc/quicklook_viewer.rst`, "Typical Workflow", steps 9–10 (the
+  "Show" button and the Spec1D viewer, with an LRIS figure), and the
+  "Show Traces" note.  This is the only user-level description of Spec1dView.
+- The plugin's own docstring in `pypeit/display/spec1dview.py`.  It
+  describes the line lists, the OPT/BOX extraction choice, the flux and mask
+  toggles, and the redshift entry.  It is also available in Ginga through the
+  plugin's Help.  It is not included in the user docs.
+- Outside the viewer, `pypeit_show_1dspec <spec1d> [--exten N | --obj NAME]
+  [--extract BOX] [--flux]` displays the same file.  The script is
+  documented in `doc/out_spec1D.rst` (section `pypeit_show_1dspec`).  `--list` prints the objects.
+
+There is a gap here: the user docs say what the "Extension" drop-down does,
+but not the rest of the Spec1dView controls.  I can add a short "The
+Spec1D viewer" subsection to `doc/quicklook_viewer.rst`, drawn from the
+plugin docstring, if you'd like.
+
+**E3. The labels have a very small font.  Is this adjustable?**
+
+Which labels?  There are two kinds, and the answers differ:
+
+1. **Text drawn on the image**: the slit names (yellow), the object names
+   from "Show Traces" (orange), and the wavelength-RMS lines (cyan).  These
+   are **hard-coded**: 10 pt in `slit_overlay.py` and for the RMS lines, and
+   8 pt for the object names in `qlview.py`.  Nothing in the config or the
+   Settings dialog changes them.  They also stay the same size on screen at
+   every zoom.
+2. **The panel itself** (the buttons, trees and status text).  These use the
+   Qt default font.  QLView sets no size, and Ginga's `font_scaling_factor`
+   setting only applies to its GTK widgets, not to Qt.  A Qt environment
+   variable scales the whole window, e.g.
+
+       QT_SCALE_FACTOR=1.25 pypeit_qlview --config ...
+
+   I have not tried this on your display.
+
+If you mean (1), I suggest a `label_fontsize` setting:
+- a config key in `quicklook.cfg` (default 10, with the object names 2 pt
+  smaller as now);
+- an entry in the Settings dialog;
+- applied to the slit labels, the RMS lines and the trace labels, and taking
+  effect when the overlays are next drawn.
+
+This is a small, generic change, with a unit test and a docs and
+release-notes entry.  An alternative is to scale the labels with the zoom
+(Ginga's `fontscale`).  It reads well when zoomed in, but the labels get tiny
+when zoomed out, so I'd keep fixed points plus the setting.
 
 ### Design
 
@@ -938,3 +1037,96 @@ dev-suite file changed).
 - `make htmlonly`: 0 warnings.
 
 Stopped for review before Build #5.
+
+### 2026-12-13 — Build #5: User test kit and final pass (Opus 5.5)
+
+**Kit** (new files in `claude_prompts/QL/`).
+- `kast_qlview_try.py`, the launcher.
+  - It requires `PYPEIT_DEV`.
+  - It builds the calibrations into `<workdir>/calibs` with the same
+    `pypeit_ql --calibs_only` command as the dev test.  The default workdir
+    is `./kast_qlview_try`.
+  - It reuses the calibrations on the next run; `--fresh` rebuilds them, and
+    `--calib <set or Calibrations>` uses an existing set.
+  - It writes `<workdir>/quicklook.cfg` (raw path, calibration root, and
+    `<workdir>/redux`).
+  - It runs `pypeit_qlview --config`; `--no_launch` only prints the command.
+- `kast_qlview_checklist.md` has five sections:
+  0. Launch.
+  1. Columns, Img Type and AB greyed out.
+  2. Header check (DEIMOS → Kast Blue, and the optional Kast Red).
+  3. Open b27, then "Calibrations matched", then render (S175 auto-selected).
+  4. Reduce: the row, the Spec1D channel, the run directory, and a repeat
+     reduction.
+  5. The config file: save to the scratch file, relaunch, and a missing
+     file.
+- The expected values were checked against the data, and three of my first
+  guesses were corrected:
+  - Img Type by frame: b1 Arc (0.5″ slit), b3–b13 Flat, b14–b23 Bias, b24
+    Standard, b27/b28 Science.
+  - The wavelength range is about 3430–5520 Å.
+  - The run directory is `DET01_175_<HHMMSS>/`, with
+    `b27/Science/spec1d_b27-J1217p3905_*.fits`.
+- Launcher runs (with `--no_launch`):
+  - fresh build: 14 s and a complete Calibrations directory;
+  - reuse;
+  - `--calib .../Calibrations`;
+  - a bad `--calib`: a clear message and rc 1.
+- **Not done here: the interactive GUI walk-through ("run it with me").**
+  It needs your display.  Run
+  `python $PYPEIT_DEV/claude_prompts/QL/kast_qlview_try.py` and follow the
+  checklist.  Note anything unexpected under "Notes".
+
+**`test_qlview_kast.py` tweak.**
+- `PYPEIT_QLVIEW_KAST_CALIB` now accepts the set (`shane_kast_blue_A`, as in
+  Design §6.2) or its `Calibrations` directory.
+- The test was rerun with the launcher's set: 2 passed (the slit-shape and
+  end-to-end tests).
+
+**Final pass.**
+- `pytest pypeit/tests`: 1211 passed (3.5 min).
+- `tox -e codestyle`: OK.
+- `make htmlonly`: rc 0, and `sphinx_warnings.out` is empty.
+- Dev-suite files compile (`py_compile`).
+- Release notes reviewed.
+  - The entries are Documentation, Functionality, Instrument (Kast), Script
+    (`--config`), Testing, Under-the-hood, and two Bug Fixes.
+  - The blank lines between my Bug Fixes bullets were removed, to match the
+    file.
+- **Breaking changes: none.**
+  - No script or option was removed or renamed.
+  - There are no input-file or datamodel changes.
+  - `spectrograph_support.match_header_name` now takes a header instead of a
+    string; that is an undocumented API, so not breaking under
+    `doc/installing.rst`.
+  - `pypeit_ql` without `--raw_files` now also picks up `.fits.gz` (and the
+    spectrograph's other allowed extensions).  That is a behavior change,
+    listed as a bug fix.
+
+Stopped for review.  The remaining item is the interactive walk-through
+with the checklist.
+
+### 2026-12-13 — Explore #1 (Opus 5.5)
+
+Answered E1–E3 in Q&A/Exploring, Round 1.  No code was changed.
+
+- **E1 (2D reductions).**
+  - QLView has no spec2d display.
+  - `pypeit_show_2dspec <spec2d> --no_clear` works in the same Ginga (both
+    use RC port 9000).
+  - Found: without `--no_clear`, the script deletes every channel,
+    including QuickLook (`show_image(clear=True)` → `clear_all()`).
+  - Offered a docs note, a "Show 2D" button, or both.
+- **E2 (1D docs).**
+  - The only user-level description is in `quicklook_viewer.rst` (the
+    Typical Workflow steps); the plugin docstring in `spec1dview.py`
+    covers the rest of the controls.
+  - Pointed to `pypeit_show_1dspec`, and offered a "Spec1D viewer"
+    subsection.
+- **E3 (fonts).**
+  - The text on the image is hard-coded: 10 pt for slit names and RMS lines,
+    8 pt for trace names.
+  - Ginga's `font_scaling_factor` applies only to GTK widgets;
+    `QT_SCALE_FACTOR` scales the Qt panel (untested here).
+  - Asked which labels were meant, and proposed a `label_fontsize`
+    config/Settings option.
