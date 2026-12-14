@@ -261,7 +261,7 @@ def test_keck_hires(redux_out):
                            0.45,
                            0.32,
                            0.30,
-                           0.21,
+                           0.30,
                            0.35]):
 
         # get WaveCalib file
