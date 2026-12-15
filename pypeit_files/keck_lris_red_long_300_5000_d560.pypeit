@@ -10,6 +10,12 @@
 [calibrations]
    [[slitedges]]
       edge_thresh = 5.
+[flexure]
+    # The science frame (LR.20090817.19036) was taken in twilight, with the Sun
+    # 7.2 deg below the horizon.  Its sky is scattered sunlight, with no night-sky
+    # emission lines, so the spectral-flexure cross-correlation returns noise.
+    # The arc wavelengths alone are correct (solar lines agree to ~0.4 pixels).
+    spec_method = skip
 
 # Setup
 setup read
