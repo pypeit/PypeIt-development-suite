@@ -5,6 +5,10 @@
 [rdx]
     spectrograph = keck_hires
     detnum = (1,2,3)
+[calibrations]
+    [[wavelengths]]
+        fwhm = 3.0
+        fwhm_fromlines = False
 
 # Setup
 setup read
