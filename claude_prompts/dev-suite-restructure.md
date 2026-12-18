@@ -860,7 +860,8 @@ telluric grids on demand.
 **The S3 mirror of `RAW_DATA`.**
 - Google Drive stays authoritative.  Developers keep adding data there, as now.
 - `tools/mirror_raw_data` copies it to S3 (e.g. `s3://pypeit/RAW_DATA/`) with
-  `rclone sync`.  How often it runs, and by whom, is open question 8.
+  `rclone sync`.  It is run by hand before cloud runs, and the bucket is publicly
+  readable (decision 33).
 - **The same tool syncs `RAW_DATA` to a developer's machine** (decision 28), replacing
   `pypeit_syncraw`, which has remotes hard-coded per developer.
   - It copies from Google Drive, through the developer's own rclone remote, which is
@@ -1091,17 +1092,13 @@ them locally, and skip them in GitHub Actions.  A related option is a separate C
 that fetches one small dataset (`shane_kast_blue/600_4310_d55`, about 40 MB) from the S3
 mirror and runs its whole path.  That job needs the runners to be able to read the
 mirror, either because the bucket is publicly readable or through a repository secret.
+Decision 33 assumes the bucket is publicly readable.
 
 ### 5.8 Open questions
 
-Settled questions move to section 8 as decisions (questions 1, 2, 3, 4, 5, 6, 7, 9, 10 and
-11 became decisions 23–32).  The remaining ones keep their original numbers.
-
-**8. Running the S3 mirror, and who can read it.**  Settle by the start of Phase 8.
-- Who runs `tools/mirror_raw_data` to update the S3 mirror, and is it scheduled or run
-  by hand before cloud runs?
-- Can the bucket be publicly readable?  If so, the optional CI job that runs a small
-  dataset needs no secret (section 5.7).
+Settled questions move to section 8 as decisions.  Questions 1–7 and 9–11 became
+decisions 23–32, and question 8 (running the S3 mirror, and who can read it) became
+decision 33.  No questions remain open.
 
 ## 6. Implementation plan
 
@@ -1154,9 +1151,10 @@ The steps, as planned:
   conflicts to port by hand.
 - **Environment recording in the main PypeIt repo** (section 5.6), by the normal PR
   process: the new `pypeit/pkg/environment.py`, its use in `ScriptBase.init_log`, its
-  tests and documentation, and the new `pypeit_version` options.  It must be merged
-  before the Phase 8 check, which looks for `versions.json` and `environment.json` in
-  the cloud job's results.
+  tests and documentation, and the new `pypeit_version` options.  The Phase 8 check
+  looks for `versions.json` and `environment.json` in the cloud job's results.  (Changed
+  at the start of Phase 8: the work goes on PypeIt's `dev-suite-restructure` branch,
+  whose PR follows Phase 9, and the check installs PypeIt from that branch.)
 - **The `construct_template.rst` path** in the main PypeIt repo.  It points at
   `$PYPEIT_DEV/dev_algorithms/wavelengths/template_files/`, which no longer exists; in
   the current layout it should be `$PYPEIT_DEV/pypeitdev/wavelengths/template_files/`.
@@ -1309,7 +1307,7 @@ The steps, as planned:
      and the pilot's unit tests fail with a clear message if its raw data is moved away;
    - the old global vet run still passes for the rest.
 
-### Phase 6: Migrate the vet tests
+### Phase 6: Migrate the vet tests — **complete (2026-12-14)**
 1. One instrument, or a few, per branch.  For each test function:
    - move its logic into `src/pypeit_test/helpers/` if more than one dataset uses it,
      and add or update that helper's harness tests (section 5.7);
@@ -1326,7 +1324,14 @@ The steps, as planned:
    the branch adds or changes has harness tests, which pass in CI; and the ledger has no
    unmapped entries for them.  **At the end:** `tests/vet/` holds no tests.
 
-### Phase 7: Migrate the unit tests
+### Phase 7: Migrate the unit tests — **complete (2026-12-14)**
+
+**Status.**  The four batches were merged into `develop` (`e149f903`).  The unit tests
+that need no data were moved to PypeIt's `dev-suite-restructure` branch (`7cba9d91d`,
+`b39f80b04`).  Its PR is deferred until Phase 9 is complete, so that it collects all
+of the restructure's changes to the main repo.
+
+The steps, as planned:
 1. Same procedure, into `unit/`, including harness tests for every helper added or
    changed.  Add data-only datasets for the roughly 15 raw directories used only by unit
    tests.  Split the generic sweeps (`test_load_images`,
@@ -1339,9 +1344,41 @@ The steps, as planned:
    `RAW_DATA` present, both `pypeit_test unit --engine new` and plain top-level `pytest`
    pass.
 
-### Phase 8: Cloud
+### Phase 8: Cloud — **complete (2026-12-18)**
+
+**Status.**  The five batches (8a: the mirror; 8b: FETCH, UPLOAD, CLEANUP and the disk
+budget; 8c: result records, `--resume` and `report --from`; 8d: the environment
+summaries; 8e: `gen_kube_devsuite`) were merged into `develop` (`87d0c5d3`).  The
+environment recording is on PypeIt's `dev-suite-restructure` branch (`46f453192`,
+`88a562f79`), whose PR follows Phase 9.  The harness tests pass in CI.  On Nautilus, a
+`shane_kast_blue` job (`reduce vet`, PypeIt from `dev-suite-restructure`) downloaded
+39.8 MiB from the mirror, passed, uploaded each dataset's logs, results and environment
+summaries and the run's files, and deleted each dataset's raw data and products as it
+finished.  It also led to three fixes: argument parsing on Python 3.11, a hint to set
+`ENDPOINT_URL` when `aws` fails without an endpoint, and cloning PypeIt with its tags
+(a shallow clone gave it the version `0.1.dev1`); the run now also records the
+PypeIt-test commit.  Sharding (step 6) is deferred.  The other two Nautilus checks, a
+resumed job and a full `all` job, were moved to Phase 9 (2026-12-18), whose full cloud
+run covers both.
+
+**Decisions at the start (2026-12-14).**  The bucket serves public-read objects
+anonymously but refuses anonymous listing, so:
+- `tools/mirror_raw_data` uploads with public-read ACLs and writes a public
+  `RAW_DATA/manifest.json`, listing every file's path, size and MD5.  FETCH downloads
+  the files the manifest lists, over HTTPS, without credentials.  The manifest also
+  gives the raw sizes for the disk budget and the stale-mirror check.
+- The mirror and the local sync use `rclone`, UPLOAD uses `aws s3 cp` with the pods'
+  credentials, and FETCH uses the standard library: no new Python dependency.
+- `nautilus/gen_kube_mirror` writes a job that runs the mirror inside the cluster.
+- The environment recording goes on PypeIt's `dev-suite-restructure` branch, and the
+  Phase 8 Nautilus check installs PypeIt from it.
+- `--disk-budget <GiB>` is unlimited by default; a dataset's footprint is its raw size
+  plus its product disk use, plus a reserve for the PypeIt cache.
+- Sharding is deferred.
+
+The steps, as planned:
 1. Add `tools/mirror_raw_data` and the S3 remote in `nautilus/rclone.conf`.  Mirror
-   `RAW_DATA` to S3, as settled by open question 8.  Give the tool its local mode
+   `RAW_DATA` to S3, as settled by decision 33.  Give the tool its local mode
    (Google Drive to a developer's `RAW_DATA`, whole or by instrument and setup), and
    delete `pypeit_syncraw` (decision 28).  Add harness tests for its selection logic,
    with rclone stubbed out.
@@ -1379,7 +1416,11 @@ The steps, as planned:
 1. Make `--engine new` the default, keeping `--engine old` for the remaining
    comparisons.
 2. **Check:** full local and cloud `all` runs pass.  The ledger shows every old check
-   accounted for.
+   accounted for.  Also, moved from Phase 8 (2026-12-18):
+   - the cloud `all` job matches the local new-engine results;
+   - a cloud job interrupted partway (e.g. by deleting its pod, so that Kubernetes
+     starts another, or by rerunning it with `--resume`) completes without repeating
+     the datasets already finished.
 
 ### Phase 10: Cut-over
 1. **Freeze test development in the dev suite.**  Announce a date after which new
@@ -2052,3 +2093,25 @@ The steps, as planned:
   example takes an explicit request.  Defaulting to false means a dataset joins the
   development tests only deliberately; the template sets the key explicitly, and
   `validate` counts the datasets without it, so one isn't left out by accident.
+
+### 33. Running the S3 mirror, and who can read it
+- **Question:** Who runs `tools/mirror_raw_data` to update the S3 mirror of `RAW_DATA`,
+  and when?  Can the bucket be publicly readable?  (Open question 8.)
+- **Decision (2026-12-14):**
+  - **The mirror is updated by hand.**  Whoever submits a cloud run runs
+    `tools/mirror_raw_data` first, if `RAW_DATA` on Google Drive has changed.
+    `gen_kube_devsuite` checks the data manifest against the mirror before submitting,
+    so a stale mirror stops the submission instead of failing datasets on the pod.  A
+    scheduled sync can be added later.
+  - **The data are public, and Phase 8 assumes the mirror is publicly readable.**
+    FETCH reads it without credentials, and the optional CI job that runs a small
+    dataset needs no secret.  Writing to the mirror, and uploading results, still use
+    the existing Nautilus credentials.
+  - **Confirmed in Phase 8 testing (2026-12-18):** the mirror's objects are publicly
+    readable, so FETCH reads them without credentials, inside the cluster as well, and
+    uploads use the pods' existing `prp-s3-credentials`.  (Had the bucket not been
+    public, FETCH and the CI job would have taken a read-only credential instead; the
+    transport interface, section 5.7, keeps such a change local.)
+- **Rationale:** running the mirror by hand needs no new infrastructure, and the
+  pre-submission check makes forgetting it a quick, clear failure.  Public read access
+  matches the data's status and keeps secrets out of CI.
