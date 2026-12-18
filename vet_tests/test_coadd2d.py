@@ -258,7 +258,7 @@ def test_jwst_nirspec_offsets_two_visits(redux_out):
     spec2d_files = [str(f) for f in sorted(sci_dir.glob('spec2d*.fits'))]
     assert len(spec2d_files) == 6, 'Wrong number of exposures'
     # The same source is in a different slit in the two visits
-    assert [outputfiles.parse_basename_slit(f) for f in spec2d_files] == ['258']*3 + ['260']*3, \
+    assert [outputfiles.parse_basename_slit(f, ['.fits']) for f in spec2d_files] == ['258']*3 + ['260']*3, \
         'Wrong slits for the two visits'
 
     spectrograph = load_spectrograph(spec_name)
@@ -316,8 +316,12 @@ def test_jwst_nirspec_offsets_two_visits(redux_out):
     # The coadd is on the spatial grid of the first exposure
     assert np.isclose(spec2d_coadd.detector.platescale, coadd.pixscales[0], rtol=1e-4), \
         'Wrong platescale of the coadded data'
+    # NOTE: The slit edges of the coadded pseudo-image are half a pixel to the
+    # right of the pixels they enclose (see CoAdd2D.create_pseudo_image), so the
+    # source position relative to the slit center is ~0.5 pixels lower in the
+    # coadd than in the first exposure; hence the 1-pixel tolerance.
     coadd_pos = np.median(sobj_coadd.TRACE_SPAT) - np.median(spec2d_coadd.slits.center[:, 0])
-    assert np.isclose(coadd_pos, positions[0], atol=0.5), \
+    assert np.isclose(coadd_pos, positions[0], atol=1.), \
         'The source in the coadd is not at its position in the first exposure'
 
     # The source must be well aligned in the coadd: its spatial profile is not

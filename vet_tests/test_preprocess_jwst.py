@@ -20,7 +20,7 @@ import pytest
 from astropy.io import fits
 
 from pypeit.pypeitsetup import PypeItSetup
-from pypeit.scripts.preprocess_jwst import PreprocessJWST
+from pypeit import jwst_preprocess
 from pypeit.spectrographs import jwst_nirspec
 
 # The preprocessing test only runs if the jwst package is installed
@@ -58,10 +58,10 @@ def test_preprocess_jwst_products(redux_out):
 
     # The parameters used are saved and are the defaults (with source type POINT)
     with open(out / 'det1_config.json') as f:
-        assert json.load(f) == PreprocessJWST.default_det1_params(), \
+        assert json.load(f) == jwst_preprocess.default_det1_params(), \
             'Wrong Detector1Pipeline parameters'
     with open(out / 'spec2_config.json') as f:
-        assert json.load(f) == PreprocessJWST.default_spec2_params(source_type='POINT'), \
+        assert json.load(f) == jwst_preprocess.default_spec2_params(source_type='POINT'), \
             'Wrong Spec2Pipeline parameters'
 
     # The parameters reached the JWST pipeline: check the step status keywords
@@ -104,7 +104,7 @@ def test_preprocess_jwst_pypeit_setup(redux_out):
         f'Unexpected files: {frametypes}'
 
     # The along-slit platescale of the target slit from the GWCS
-    if not jwst_nirspec.stdatamodels_installed():
+    if importlib.util.find_spec('stdatamodels') is None:
         pytest.skip('stdatamodels not installed; cannot read the slit GWCS')
     platescale = jwst_nirspec.slit_platescale_from_gwcs(out / f'{ROOT}_cal.fits', 'S200A2')
     assert np.isclose(platescale, 0.1053, atol=5e-4), f'Wrong S200A2 platescale: {platescale}'
