@@ -11,4 +11,23 @@ Rules for every script here:
 
 Scripts (added as the s3 security steps are carried out):
 
-  (none yet)
+  s3_backup_access.sh [dir]
+      Read-only.  Saves the bucket policy and ACL to timestamped JSON files in
+      dir (default $HOME/pypeit_s3_backup) and prints the commands that would
+      restore them.  Run it before any change to the policy or ACL.
+
+  s3_apply_policy.sh [--execute] [--backup-dir DIR]
+      Replaces the bucket policy with ../s3_pypeit_policy.json (read-only:
+      s3:GetObject for everyone).  Without --execute it shows the live and new
+      policies and the plan.  Refuses if the file grants anything but
+      s3:GetObject, and refuses --execute unless DIR (default
+      $HOME/pypeit_s3_backup) holds a backup of the live policy.  Prints the undo
+      command.
+
+  s3_verify_access.sh [--read-only]
+      Checks anonymous access: reads of RAW_DATA/manifest.json and of a
+      Reports/ object without a public-read ACL return 200; listing, PUT, and
+      DELETE return 403.  The PUT and DELETE checks create and remove the
+      script's own test objects (policy-test-<stamp>, Logs/policy-test-<stamp>);
+      --read-only skips them.  Prints PASS/FAIL, exits non-zero on any FAIL, and
+      writes a log to $HOME/pypeit_s3_backup/verify_<stamp>.log.

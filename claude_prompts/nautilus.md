@@ -38,6 +38,13 @@ below.  I will execute those with Opus 5.5.
 But use Fable for this step.
 Log your work.
 
+4. When running Step #7 in the section below, I find that I do not have access to
+the project that holds the `devsuite@pypeit-devsuite.iam.gserviceaccount.com` service account.
+Discuss with me the security risks of leaving the Google Drive access as it is.
+Put your comments in the "Q&A/s3 security" section.
+Use Fable for this step.
+Log your work.
+
 #### Step by step
 
 These prompts were written by Claude (Fable) on 2026-12-19 from the "Q&A/s3 security"
@@ -420,6 +427,109 @@ this; I mention it so the Drive items are seen in proportion.
      outcome, and log it.
 >A. This looks fine.  If issues arise along the way, we will modify it
 
+#### Step 7 checklist: Google service-account key (Claude, 2026-12-19)
+
+1. Run `nautilus/scripts/gdrive_key_id.sh` and note the `private_key_id` it prints
+   (and check that the service account is `devsuite@pypeit-devsuite...`).
+2. Open the Google Cloud console, project **PypeIt Devsuite**: IAM and Admin, Service
+   Accounts, the `devsuite` account, **Keys**.
+3. Keep the key whose id matches step 1.  Delete every other key; an old key stays
+   valid until it is deleted.  If none matches, stop: the jobs use a key the console
+   does not show, so delete nothing and tell Claude.
+4. Stray key files on this Mac: none found (see the step 7 log), so nothing to delete.
+   If you keep a copy of the key anywhere else (another machine, a password manager),
+   decide whether it is needed; the secret is the copy the jobs use.
+
+**Xavier:**
+
+#### Google Drive access without the project (Claude Fable, 2026-12-19, prompt 4)
+
+**Short answer: leaving it as it is carries a low security risk, and I would not hold
+up the S3 work for it.**  The account can only read data that is already public, and
+you hold the control that matters, which is the sharing on the folders.  The cost of
+not having the project is that you cannot audit or rotate the key, and that the jobs
+depend on a project nobody on the team is known to control.
+
+**What I checked** (read-only, with your `GDrive:` remote):
+
+| Question | Answer |
+|---|---|
+| What is shared with the service account, among everything your account can see? | Only `RAW_DATA` and `CALIBS` and their contents (4,892 items, 2 top-level folders) |
+| Can it edit or own anything? | No: zero items where it is a writer or owner |
+| Who else can read those folders? | Anyone with the link, plus about 40 named people |
+| How old is the key in the `devsuite-rawdata` secret? | The secret dates from 2022-12-22 |
+
+I cannot see what other people may have shared with the account, or which roles it
+has inside its own project.
+
+**What someone holding the key could do**
+
+1. **Read `RAW_DATA` and `CALIBS`.**  This is no loss: both are already readable by
+   anyone with the link.  The key adds only the ability to list the folders without
+   having the link.
+2. **Change or delete the data: no.**  The account is a reader.  The `drive.readonly`
+   scope we set in `rclone.conf` is not what protects you here, since a key holder can
+   ask for any scope; the reader role is.
+3. **Use up the project's Drive API quota,** so that the jobs' downloads fail for a
+   while.  This is a nuisance, not a loss.
+4. **Whatever the account can do inside the `pypeit-devsuite` project.**  This is the
+   one unknown.  `README_gdrive` says to answer "No" to the role options when
+   creating the account, so it probably has no roles.  If it was given one, a leaked
+   key could use that project's resources, at the project owner's expense, not yours.
+
+**What you lose by not having the project**
+
+- **No audit.**  You cannot see how many keys exist.  Whoever created the account
+  downloaded at least one key file, and every key ever made is valid until deleted.
+- **No rotation.**  The key is four years old.  Everyone who has been in the `pypeit`
+  namespace since 2022, and every job run from any branch, could have copied it.
+- **No say over its lifetime.**  The owner, or the ucolick.org administrators, could
+  delete the project or the key at any time, and the Nautilus jobs would then fail to
+  download from Drive.  This is an availability risk, and to my mind the largest one.
+
+**What you still control**
+
+You own both folders.  Removing the service account from their sharing cuts off every
+key at once, whoever holds it, without access to the project.  So the worst case is
+bounded by a setting you can change in a minute.
+
+**In proportion.**  Twenty people can edit `RAW_DATA`, and the S3 mirror copies
+whatever Drive holds.  A compromise of any one of those accounts is a larger risk to
+the test data than this read-only key.
+
+**My recommendation**
+
+1. **Now:** leave it.  Record the item as open in `s3_access_issue.md` (step 8 can do
+   this) and close the S3 work.
+2. **Soon, at little cost:** find out who owns the project.  The name "PypeIt
+   Devsuite" and the ucolick.org organization point to whoever wrote `README_gdrive`.
+   If they still have access, they can check the keys, or add you as an owner, and
+   step 7 can be finished as written.
+3. **If the owner cannot be found, or as a separate task alongside the limited S3
+   user:** replace the account.  Create a service account in a project you own, share
+   the two folders with it as Viewer, put its key in the `devsuite-rawdata` secret,
+   check one job, then remove the old account from both folders.  This restores audit
+   and rotation and removes the dependence on the unknown project.  The risk is a
+   failed job if a step is missed, so it should not be done on the day a test run
+   matters.
+
+**Questions**
+
+- **G1.** Did `nautilus/scripts/gdrive_key_id.sh` run, and did it report
+  `devsuite@pypeit-devsuite.iam.gserviceaccount.com`?  The key id is still worth
+  noting for whoever does open the project.
+>A. It ran successfully.
+- **G2.** Did you try the console under your ucolick.org account as well as the one
+  that shows `vigilant-card-244014`?  The Drive folders are owned by the ucolick.org
+  one.
+>A. I did, and didn't find the project.
+- **G3.** Do you know who created the project?  If so, option 2 is one email.
+>A. I am not sure
+- **G4.** Do you agree with "leave it now, replace the account as a separate task", or
+  would you prefer to replace it in this round?  If in this round, I will write the
+  prompts for it.
+>A.  Yes, leave it now, replace the account as a separate task.
+
 ## Logs
 
 ### 2026-12-19: s3 security, prompt 1 (Claude Fable 5.2)
@@ -505,3 +615,155 @@ Repository edits only; nothing was run against the bucket, Kubernetes, or Google
 - Created `nautilus/scripts/README` with the rules for scripts; no scripts yet.
 - Waiting on Xavier: review the edits.  Nothing to run in this step.  The files are
   uncommitted.
+
+### 2026-12-19: s3 security, step 2 (Claude Opus 5.5)
+
+- Wrote `nautilus/scripts/s3_backup_access.sh` (executable).  It writes
+  `pypeit_policy_<UTC stamp>.json` (the policy document, i.e. the `Policy` string from
+  `get-bucket-policy`, so it can go straight back to `put-bucket-policy`) and
+  `pypeit_acl_<UTC stamp>.json` (the unmodified `get-bucket-acl --output json`) to the
+  directory given, default `$HOME/pypeit_s3_backup`, created with mode 700.  It checks
+  that both files parse as JSON, prints a summary of each, and prints the two restore
+  commands.  Read-only, so no `--execute`.
+- Tested it (read-only on the bucket) into the session scratchpad: it saved the open
+  policy (`GetObject`, `DeleteObject`, `PutObject`) and an ACL with owner `profx` and
+  five `FULL_CONTROL` grants, unchanged since 2026-12-19 prompt 1.  That test copy is
+  not the backup; step 3 checks for Xavier's copy in `$HOME/pypeit_s3_backup`.
+- Listed the script in `nautilus/scripts/README`.
+- Waiting on Xavier: run the script (command below).
+
+### 2026-12-19: s3 security, step 3 (Claude Opus 5.5)
+
+- Checked Xavier's backup from step 2: `~/pypeit_s3_backup/pypeit_policy_20261220T040113Z.json`
+  holds the open policy (`GetObject`, `DeleteObject`, `PutObject` for `*`) and
+  `pypeit_acl_20261220T040113Z.json` holds the ACL (owner `profx`; five `FULL_CONTROL`
+  grants: the CILogon id, `bradpholden`, `profx`, `tbowerslowelledu`, `westfall`).
+- Wrote `nautilus/scripts/s3_apply_policy.sh` (executable).  It validates
+  `nautilus/s3_pypeit_policy.json` (every statement `Allow`, only `s3:GetObject`, no
+  `Not*` elements), shows the live and new policies, finds the backup whose content
+  equals the live policy, and prints the plan and the undo command.  With `--execute`
+  it runs `put-bucket-policy`, reads the policy back, and checks it matches the file.
+  It refuses `--execute` without a backup of the live policy, and exits early if the
+  live policy already matches.
+- Tested without changing the bucket: the dry run found the backup and printed the
+  plan; a copy given the open policy as its file refused (`grants ['s3:DeleteObject',
+  's3:PutObject']`); `--execute` with an empty backup directory refused before any
+  `put-bucket-policy`.  `--execute` itself was not run.
+- Listed the script in `nautilus/scripts/README`.
+- Waiting on Xavier: run the dry run, then `--execute`.
+
+### 2026-12-19: s3 security, step 4 (Claude Opus 5.5)
+
+- Read the live policy: it is the read-only one (`s3:GetObject` for `*` on
+  `arn:aws:s3:::pypeit/*`), so step 3's `--execute` worked.
+- Wrote `nautilus/scripts/s3_verify_access.sh` (executable), with the five checks of
+  the prompt.  The `Reports/` object for check 2 is picked at run time: the newest of
+  the 20 most recent `Reports/` objects whose object ACL has no `AllUsers` grant.  Test
+  objects are tracked and removed by an `EXIT` trap, also on error or Ctrl-C.  Output
+  is tee'd to `$HOME/pypeit_s3_backup/verify_<stamp>.log`.  Added a `--read-only`
+  option that skips checks 4 and 5 and writes nothing to the bucket, so the read-only
+  checks can be re-run by Claude in later steps.
+- Ran it with `--read-only` (twice; the second run after fixing two bugs: the `run`
+  helper's echo went into captured output, and the cleanup list could keep an empty
+  key).  All passed: anonymous `GET` and `HEAD` of `RAW_DATA/manifest.json` `200`;
+  anonymous `HEAD` of `Reports/dpelliccia-jwst.report` (no public-read ACL) `200`;
+  anonymous listing `403`.  Those runs left two logs in `~/pypeit_s3_backup/`
+  (`verify_20261220T042820Z.log`, `verify_20261220T042837Z.log`).
+- Not run by Claude: checks 4 and 5 (anonymous `PUT`/`DELETE`, credentialed test
+  objects).
+- Listed the script in `nautilus/scripts/README`.
+- Waiting on Xavier: run the full script; its log will be in `~/pypeit_s3_backup/`,
+  where step 5 can read it.
+
+### 2026-12-19: s3 security, step 5 (Claude Opus 5.5)
+
+- Read Xavier's step 4 log, `~/pypeit_s3_backup/verify_20261220T044448Z.log`: every
+  check passed, including anonymous `PUT` `403`, anonymous `DELETE` `403` (object still
+  there), and credentialed upload and delete.  A listing found no left-over
+  `policy-test-*` objects.
+- Read the live ACL: still the five expected grantees, all `FULL_CONTROL`.
+- Wrote `nautilus/scripts/s3_set_acl.py`.  It reads the live ACL, stops unless the
+  grantees are exactly `EXPECTED_IDS` (all `CanonicalUser`), builds the new ACL
+  (`FULL_CONTROL` for `FULL_CONTROL_IDS` = `profx`, `westfall`; `READ` + `WRITE` for
+  the others; `Owner`, ids, and display names copied), and prints live and new side by
+  side plus the new JSON.  With `--execute` it requires a backup of the live ACL in
+  `~/pypeit_s3_backup`, saves the new ACL as `pypeit_acl_new_<stamp>.json`, applies it
+  with `put-bucket-acl --access-control-policy file://...`, reads it back, and checks
+  it.  A re-run after success reports "Nothing to do".
+- Tested: the dry run (reads only) printed the intended table and found the backup
+  `pypeit_acl_20261220T040113Z.json`.  Offline, on the backup's JSON: building the ACL
+  twice gives the same result; a `Group` grantee and a missing grantee both stop the
+  script; an empty backup directory yields no backup.
+- A test that called the script with `--execute` (meant to show the no-backup refusal)
+  was blocked by the Claude Code permission classifier; that same command also held
+  the `chmod +x`, so the script is **not executable**: run it with `python3`.  The
+  no-backup refusal was checked by reading the code, not by running it.
+- Not verified, as the prompt warns: that Ceph accepts this JSON for the CILogon id,
+  and that a failed `put-bucket-acl` leaves the ACL unchanged.  The read-back will
+  show the first.
+- Listed the script in `nautilus/scripts/README`.
+- Waiting on Xavier: dry run, `--execute`, then ask a `READ` + `WRITE` grantee (e.g.
+  Brad Holden) to upload and delete a small file.
+
+### 2026-12-19: s3 security, step 6 (Claude Opus 5.5)
+
+- Read the live ACL: owner `profx`; `FULL_CONTROL` for `profx` and `westfall`; `READ`
+  + `WRITE` for the CILogon user (Debora Pelliccia), `bradpholden`, and
+  `tbowerslowelledu`.  It matches step 5's decision, so step 5's `--execute` worked,
+  and Ceph accepted the JSON for the CILogon id.  The new ACL record is
+  `~/pypeit_s3_backup/pypeit_acl_new_20261220T045158Z.json`.
+- Wrote `nautilus/scripts/s3_abort_multipart.sh`.  It lists the uploads with
+  `list-multipart-uploads --output json` (the CLI follows the pages) and prints date,
+  initiator, and key.  With `--execute` it aborts each upload started more than 7 days
+  ago, passing upload id and key as NUL-separated records so keys with spaces survive,
+  stops on the first failed abort (a re-run is safe), and lists what remains.
+- Ran the dry run (lists only): 83 incomplete uploads, all older than 7 days; by
+  initiator `profx` 71, `pguhathakurta` 9, `jreichwe` 3, the same count as on
+  2026-12-19.  Tested the parsing offline on fake JSON: keys with spaces and a
+  trailing space came through intact, a future-dated upload was kept, and an empty
+  answer was handled.  `--execute` was not run.
+- Not verified: that Ceph lets the owner abort uploads started by `jreichwe` and
+  `pguhathakurta`.  S3 allows it; if Ceph refuses, the script stops at that upload.
+- Made `s3_set_acl.py` and `s3_abort_multipart.sh` executable (the step 5 `chmod` had
+  been blocked), and removed a `__pycache__/` left in `nautilus/scripts/` by step 5's
+  tests.  Listed the script in `nautilus/scripts/README`.
+- Waiting on Xavier: dry run, then `--execute`.
+
+### 2026-12-19: s3 security, step 7 (Claude Opus 5.5)
+
+- `list-multipart-uploads` returns no uploads, so step 6's `--execute` aborted all 83.
+- Read the `devsuite-rawdata` secret's creation date with `kubectl`: 2022-12-22.  The
+  command also requested the secret's `.data`; the base64 key passed through a `sed`
+  that replaced it with `<redacted>`, so it was never shown or stored, but it should
+  have asked only for `.metadata.creationTimestamp`.  No other access to the key.
+- Wrote `nautilus/scripts/gdrive_key_id.sh` (executable, read-only): prints the
+  secret's creation date and the key's `private_key_id`, `type`, and `client_email`;
+  the key goes `kubectl | base64 --decode | python3` and is never printed or saved.
+  Checked its syntax only; not run, since it handles the key.
+- Searched for stray service-account key files, printing paths only: `*.json` under
+  40 kB containing `"type": "service_account"` in `~/Downloads`, `~/Desktop`,
+  `~/Documents`, `~/.config`, `~/.kube`, `~/.ssh`, `~/Projects`, iCloud Drive, and the
+  top of `~`; then files of any name under 10 kB containing `"private_key_id"` in the
+  same folders.  Found none.  `~/.config/service_account.json` (the path the jobs use
+  inside the container) does not exist on this Mac.
+- Wrote the console checklist under "Q&A/s3 security", "Step 7 checklist".
+- Listed the script in `nautilus/scripts/README`.
+- Waiting on Xavier: run `gdrive_key_id.sh`, prune keys in the console, and record
+  what he found (needed by step 8).
+
+### 2026-12-19: s3 security, prompt 4 (Claude Fable 5.2)
+
+Read-only; nothing was changed on Google Drive, the bucket, or Kubernetes.
+
+- Read prompt 4: Xavier cannot reach the Google Cloud project of the service account.
+- With `rclone backend query GDrive:`, asked Drive which items visible to Xavier's
+  account are shared with the service account: 4,892 items, whose only top-level
+  folders are `RAW_DATA` and `CALIBS` (both in the `PypeIt-development-suite` folder);
+  none of the dev suite's other folders.  A second query found no item where the
+  account is a writer or owner.  The result is in the session scratchpad (temporary):
+  `/private/tmp/claude-501/s/196895963001/scratchpad/sa_query.json`.
+- Not checked, and not checkable from here: the account's roles in its own project,
+  the number of keys, and anything shared with the account by other people.
+- Wrote the discussion and questions G1-G4 under "Q&A/s3 security".
+- Step 7 is therefore not complete as written; step 8 should treat the key audit as an
+  open item unless G2 or G3 resolves it.
