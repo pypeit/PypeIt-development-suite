@@ -767,3 +767,34 @@ Read-only; nothing was changed on Google Drive, the bucket, or Kubernetes.
 - Wrote the discussion and questions G1-G4 under "Q&A/s3 security".
 - Step 7 is therefore not complete as written; step 8 should treat the key audit as an
   open item unless G2 or G3 resolves it.
+
+### 2026-12-19: s3 security, step 8 (Claude Opus 5.5)
+
+- Read the answers to G1-G4: `gdrive_key_id.sh` ran; the `pypeit-devsuite` project was
+  not found under either of Xavier's Google accounts; its creator is not known; the
+  service account is left as it is, to be replaced as a separate task.  Not answered:
+  whether a `READ` + `WRITE` grantee has tested an upload; recorded as open.
+- Re-ran the read-only checks: policy `GetObject` only; `s3_verify_access.sh
+  --read-only` all PASS (log `~/pypeit_s3_backup/verify_20261220T052532Z.log`); a
+  `telluric/` grid reads `200`; ACL as decided in step 5; 0 incomplete multipart
+  uploads; no left-over `policy-test-*` objects.  Nothing is out of place.
+- Extended `nautilus/scripts/s3_set_acl.py`: `--add ID [--name NAME]` and `--remove
+  ID` (repeatable).  Replaced the fixed `EXPECTED_IDS` check, which would have blocked
+  every future change, with checks on the request: stop on a non-user grantee, an
+  `--add` of an existing grantee, a `--remove` of a non-grantee or of the owner, or a
+  result that does not give the owner `FULL_CONTROL`.  Dry runs (read only): no
+  arguments says "Nothing to do"; `--add rcooke` and `--remove tbowerslowelledu` show
+  the intended tables; the four error cases stop.  `--execute` not run.  Note: the
+  current ACL has no backup in `~/pypeit_s3_backup` (the `pypeit_acl_new_*` record is
+  not counted as one), so the next change must start with `s3_backup_access.sh`, as
+  the README says.
+- Rewrote `nautilus/README_s3` as the current procedure (who can do what, making an
+  object public, the policy and why it must not grant `PutObject`/`DeleteObject`,
+  adding and removing users, undo, multipart cleanup).  Finished
+  `nautilus/scripts/README` (order of use, updated `s3_set_acl.py` entry).
+- Added "Resolution (2026-12-19)" to `nautilus/s3_access_issue.md`: changes, checks,
+  and open items (limited S3 user; `rcooke`; non-owner write test; `drive.readonly`
+  untested; service-account keys not auditable, account to be replaced; past tampering
+  outside `RAW_DATA/`).
+- Waiting on Xavier: tidy `~/pypeit_s3_backup` (see the reply), have a `READ` +
+  `WRITE` grantee test an upload, and commit the changes.
