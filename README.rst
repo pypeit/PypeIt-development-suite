@@ -386,6 +386,13 @@ devsuite_branch on the PypeIt-development-suite repo:
     $ ./gen_kube_devsuite devsuite-job-name devsuite_job_file.yml -p pypeit_branch -d devsuite_branch
     $ kubectl create -f devsuite_job_file.yml
 
+.. warning::
+
+    The jobs run with S3 credentials that have full control of the ``pypeit``
+    bucket, and with the Google Drive service-account key mounted.  Whatever code
+    the job checks out runs with that access.  Only submit jobs from trusted
+    repositories and branches; never from an unreviewed fork or pull request.
+
 The results of the dev-suite are copied to Nautilus S3 under
 ``s3://pypeit/Reports/``. And can be retrieved using the AWS CLI as
 follows:

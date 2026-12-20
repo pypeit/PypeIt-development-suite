@@ -1,3 +1,8 @@
+WARNING (2026-12-19): the bucket policy and ACL are being reworked.  The policy that
+used to be here let anyone, without credentials, upload and delete objects.  See
+s3_access_issue.md before changing the bucket policy or ACL.  s3_pypeit_policy.json now
+holds a read-only policy (GetObject only); never add PutObject or DeleteObject to it.
+
 Expose s3 files to the public:
 
 aws s3api put-object-acl --key telluric/atm_grids/TelFit_MaunaKea_3100_26100_R20000.fits  --bucket pypeit --endpoint https://s3-west.nrp-nautilus.io --acl public-read
@@ -15,8 +20,10 @@ aws --endpoint-url https://s3-west.nrp-nautilus.io s3api put-bucket-policy --buc
 1. Grab the policy file: 
 aws s3api  get-bucket-acl --bucket pypeit --endpoint https://s3-west.nrp-nautilus.io
 
-1. Add Grantee, keeping all previous: 
-aws s3api put-bucket-acl --profile default --bucket pypeit --grant-full-control id=profx,id=jreichwe,id=dpellicc,id=bradpholden,id=mgeha,id=rcooke,id=westfall,id=tbowerslowelledu --endpoint https://s3-west.nrp-nautilus.io
+1. Add Grantee: the put-bucket-acl --grant-full-control command that was here has been
+   removed.  It replaces the whole ACL, so any grantee left off its list loses access,
+   and its list no longer matches the bucket's grantees.  A replacement procedure is
+   coming (see s3_access_issue.md).
 
    Note:  the id may not exactly match that on Matrix.  e.g. katmar instead of katmar4141
 

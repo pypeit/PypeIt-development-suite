@@ -1,0 +1,14 @@
+Scripts for administering the pypeit bucket on Nautilus S3
+(https://s3-west.nrp-nautilus.io) and the dev-suite's Google Drive access.
+
+Background: ../s3_access_issue.md.
+
+Rules for every script here:
+  - a header comment says what it does and how to undo it;
+  - it stops on the first error and prints each command before running it;
+  - it holds no credentials (it uses the caller's aws profile or kubectl context);
+  - a script that changes anything only prints its plan unless given --execute.
+
+Scripts (added as the s3 security steps are carried out):
+
+  (none yet)
