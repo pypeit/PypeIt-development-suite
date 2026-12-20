@@ -273,3 +273,70 @@ fix of the bucket policy and ACL.
 Also, anyone with access to the `pypeit` namespace can read both secrets.  This is
 normal for Kubernetes, but it means namespace membership is access to the bucket and the
 Google Drive.
+
+## Resolution (2026-12-19)
+
+The open bucket policy was replaced on 2026-12-19 and the bucket ACL tightened the same
+day.  The work, and the discussion behind each decision, is logged in the dev suite's
+`claude_prompts/nautilus.md` ("s3 security").  The scripts used are in
+`nautilus/scripts/`; the procedures for future changes are in `nautilus/README_s3`.
+
+### What was changed
+
+| What | Before | After |
+|---|---|---|
+| Bucket policy | `GetObject`, `PutObject`, `DeleteObject` for `*` | `GetObject` for `*` only |
+| Bucket ACL | `FULL_CONTROL` for `profx` (owner), `westfall`, `bradpholden`, `tbowerslowelledu`, and one CILogon user | `FULL_CONTROL` for `profx` and `westfall`; `READ` + `WRITE` for the other three |
+| Incomplete multipart uploads | 83 (2022-04 to 2025-05) | 0 (aborted) |
+| `nautilus/s3_pypeit_policy.json` | the open policy | the read-only policy |
+| `nautilus/README_s3` | applied the open policy; replaced the ACL with `--grant-full-control` | current procedures, using the scripts |
+| `nautilus/README_gdrive` | silent on the key and the Drive role | delete the key file once the secret exists, share as Viewer, delete replaced keys |
+| `nautilus/rclone.conf` | `scope = drive` | `scope = drive.readonly` |
+| Dev suite `README.rst` | | warning: submit Nautilus jobs only from trusted repositories and branches |
+
+Nobody was added to or removed from the ACL.  Before the change, the policy and ACL
+were saved with `nautilus/scripts/s3_backup_access.sh`, so the old state can be
+restored (not recommended for the policy).
+
+### What was verified
+
+- **Anonymous access** (`nautilus/scripts/s3_verify_access.sh`, 2026-12-19): reads of
+  `RAW_DATA/manifest.json` and of a `Reports/` object that has no `public-read` object
+  ACL return `200`; listing the bucket, an anonymous `PUT`, and an anonymous `DELETE`
+  return `403`, and the object survives the `DELETE`.  A `telluric/` grid also reads
+  `200`.
+- **Owner writes still work**: the same script uploaded and deleted a test object with
+  the owner's credentials.  The dev-suite jobs use those credentials, so their uploads
+  are unaffected.
+- **The ACL read-back** matches the intended grants; Ceph accepted the grant for the
+  CILogon user id.
+- **The service account's Drive role** (item 6): it is a reader on `RAW_DATA` and
+  `CALIBS`, the only folders shared with it among those the folder owner can see, and is
+  a writer or owner on nothing.  No change was needed.
+- **Stray key files**: none found on the folder owner's laptop.
+
+### Still open
+
+- **A limited S3 user for the jobs** (item 8).  The jobs run with the owner's
+  credentials, which have full control of the bucket.  Until a limited user exists,
+  jobs must only be submitted from trusted repositories and branches.
+- **Adding `rcooke`** once his Nautilus S3 user id is known
+  (`nautilus/scripts/s3_set_acl.py --add <id>`).
+- **A test by a `READ` + `WRITE` grantee.**  Only a non-owner can confirm that those
+  grants allow uploads and deletes; not yet done.
+- **The `drive.readonly` scope is untested.**  It takes effect only when a job runs
+  from a dev-suite branch that has the change; check the next such job's Drive
+  download.
+- **The service account's keys** (item 7) could not be audited: the Google Cloud
+  project that holds the account (`pypeit-devsuite`) is not visible to the folder
+  owner's Google accounts, and its owner is not known.  The key in the
+  `devsuite-rawdata` secret dates from 2022-12-22.  The risk is low (the account can
+  only read folders that are already readable by anyone with the link), and the folder
+  owner can cut off every key at once by removing the account from the folders'
+  sharing.  Decision: replace the account with one in a project the PypeIt team
+  controls, as a separate task.
+- **Past tampering cannot be ruled out** for anything outside `RAW_DATA/`.  The mirror
+  repairs `RAW_DATA/` by checksum on its next update; older reports, logs, and the other
+  prefixes cannot be checked that way.  An owner-by-prefix listing on 2026-12-19 found
+  only known users and plausible dates, which is weak evidence, and deletions leave no
+  trace.

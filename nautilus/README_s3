@@ -1,29 +1,103 @@
-WARNING (2026-12-19): the bucket policy and ACL are being reworked.  The policy that
-used to be here let anyone, without credentials, upload and delete objects.  See
-s3_access_issue.md before changing the bucket policy or ACL.  s3_pypeit_policy.json now
-holds a read-only policy (GetObject only); never add PutObject or DeleteObject to it.
+The pypeit bucket on Nautilus S3
+================================
 
-Expose s3 files to the public:
+Endpoint: https://s3-west.nrp-nautilus.io   (inside the cluster the jobs use
+http://rook-ceph-rgw-nautiluss3.rook).  Every aws command below needs
+--endpoint-url https://s3-west.nrp-nautilus.io.  The scripts in scripts/ (see
+scripts/README) do the changes below; each prints its plan and changes nothing
+without --execute.  History of the setup: s3_access_issue.md.
 
-aws s3api put-object-acl --key telluric/atm_grids/TelFit_MaunaKea_3100_26100_R20000.fits  --bucket pypeit --endpoint https://s3-west.nrp-nautilus.io --acl public-read
 
-And it appears here
+Who can do what (since 2026-12-19)
+----------------------------------
+
+- Anyone, without credentials: read (download) any object whose key they know.
+  They cannot list the bucket, upload, overwrite, or delete.  This comes from the
+  bucket policy, s3_pypeit_policy.json.
+- Users in the bucket ACL with READ + WRITE: list the bucket, and upload,
+  overwrite, and delete objects.
+- Users in the bucket ACL with FULL_CONTROL (profx, the owner, and westfall): the
+  above, plus read and change the bucket ACL.  Only the owner can change the bucket
+  policy.
+
+The dev-suite jobs use the owner's credentials (the prp-s3-credentials secret), so
+only submit jobs from trusted repositories and branches.
+
+
+Make an object public
+---------------------
+
+Nothing to do: the bucket policy already lets anyone read every object.  The URL is
+the endpoint, the bucket, and the key, e.g.
 
   https://s3-west.nrp-nautilus.io/pypeit/telluric/atm_grids/TelFit_MaunaKea_3100_26100_R20000.fits
 
-Add s3 access:
+Older files were also given a public-read object ACL, e.g.
+
+  aws s3api put-object-acl --endpoint-url https://s3-west.nrp-nautilus.io --bucket pypeit \
+      --key telluric/atm_grids/TelFit_MaunaKea_3100_26100_R20000.fits --acl public-read
+
+That is only needed if the bucket policy is ever narrowed.
 
 
-1. Setup policy: 
-aws --endpoint-url https://s3-west.nrp-nautilus.io s3api put-bucket-policy --bucket pypeit --policy file://s3_pypeit_policy.json 
+The bucket policy
+-----------------
 
-1. Grab the policy file: 
-aws s3api  get-bucket-acl --bucket pypeit --endpoint https://s3-west.nrp-nautilus.io
+s3_pypeit_policy.json allows s3:GetObject, for everyone ("Principal": "*"), on
+arn:aws:s3:::pypeit/*.  On Ceph, "*" includes requests without credentials.
 
-1. Add Grantee: the put-bucket-acl --grant-full-control command that was here has been
-   removed.  It replaces the whole ACL, so any grantee left off its list loses access,
-   and its list no longer matches the bucket's grantees.  A replacement procedure is
-   coming (see s3_access_issue.md).
+Never add s3:PutObject or s3:DeleteObject to it.  Until 2026-12-19 the policy had
+both, which let anyone on the internet upload, overwrite, or delete any object, and
+use the bucket as free anonymous file hosting.  Users who need to write get a grant
+in the bucket ACL instead (below).
 
-   Note:  the id may not exactly match that on Matrix.  e.g. katmar instead of katmar4141
+To (re)apply the policy:
 
+  scripts/s3_backup_access.sh            # save the live policy and ACL first
+  scripts/s3_apply_policy.sh             # shows the plan
+  scripts/s3_apply_policy.sh --execute   # refuses a file that grants more than GetObject
+  scripts/s3_verify_access.sh            # anonymous read 200; list, PUT, DELETE 403
+
+
+Add or remove a bucket user
+---------------------------
+
+Use scripts/s3_set_acl.py.  It rebuilds the whole ACL from the live one, so nobody
+is dropped by accident: users in its FULL_CONTROL_IDS list get FULL_CONTROL, every
+other grantee gets READ + WRITE.
+
+Do NOT use "aws s3api put-bucket-acl --grant-full-control ...": it replaces the
+whole ACL with only the users named, and gives each of them the right to change the
+ACL.
+
+  scripts/s3_backup_access.sh                              # required before --execute
+  scripts/s3_set_acl.py --add <id> --name "<name>"         # shows the plan
+  scripts/s3_set_acl.py --add <id> --name "<name>" --execute
+  scripts/s3_set_acl.py --remove <id>                      # likewise, then --execute
+
+<id> is the user's Nautilus S3 user id, which is not always their Matrix or
+CILogon name (e.g. katmar instead of katmar4141; one current user's id is a base64
+CILogon string).  Ask the user which id their S3 credentials belong to.  The script
+reads the ACL back after --execute; check that the new user appears.  To give a
+user FULL_CONTROL, add their id to FULL_CONTROL_IDS in the script.
+
+The list of current grantees:
+
+  aws --endpoint-url https://s3-west.nrp-nautilus.io s3api get-bucket-acl --bucket pypeit
+
+
+Undo
+----
+
+s3_backup_access.sh prints the two commands that restore the saved policy and ACL
+(put-bucket-policy and put-bucket-acl --access-control-policy).  The owner keeps
+control of the bucket whatever the ACL says.
+
+
+Other housekeeping
+------------------
+
+  scripts/s3_abort_multipart.sh [--execute]
+
+removes the parts of uploads that never completed (more than 7 days old).  They do
+not show in "aws s3 ls" but use storage.

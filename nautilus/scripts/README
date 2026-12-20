@@ -9,7 +9,11 @@ Rules for every script here:
   - it holds no credentials (it uses the caller's aws profile or kubectl context);
   - a script that changes anything only prints its plan unless given --execute.
 
-Scripts (added as the s3 security steps are carried out):
+Order of use: run s3_backup_access.sh before any change; the scripts that change
+the policy or ACL refuse --execute without its backup.  The procedures are in
+../README_s3.
+
+Scripts:
 
   s3_backup_access.sh [dir]
       Read-only.  Saves the bucket policy and ACL to timestamped JSON files in
@@ -31,3 +35,28 @@ Scripts (added as the s3 security steps are carried out):
       script's own test objects (policy-test-<stamp>, Logs/policy-test-<stamp>);
       --read-only skips them.  Prints PASS/FAIL, exits non-zero on any FAIL, and
       writes a log to $HOME/pypeit_s3_backup/verify_<stamp>.log.
+
+  s3_set_acl.py [--add ID [--name NAME]] [--remove ID] [--execute] [--backup-dir DIR]
+      Sets the bucket ACL, and adds or removes bucket users.  Rebuilds the whole
+      ACL from the live one: FULL_CONTROL for the users in FULL_CONTROL_IDS
+      (profx, westfall), READ + WRITE for every other grantee; the owner and
+      existing grantees' ids and display names are copied from the live ACL.
+      Without --execute it shows the live and new ACL and the plan.  Stops on a
+      non-user grantee, an --add of an existing grantee, a --remove of a
+      non-grantee or of the owner; refuses --execute without a backup of the
+      live ACL in DIR (default $HOME/pypeit_s3_backup).  With --execute it saves
+      the new ACL as DIR/pypeit_acl_new_<stamp>.json, applies it, and reads it
+      back.  Prints the undo command.
+
+  s3_abort_multipart.sh [--execute]
+      Lists the bucket's incomplete multipart uploads (all pages): start date,
+      initiator, key.  With --execute it aborts every one started more than 7
+      days ago and lists what remains.  Cannot be undone, but only removes the
+      parts of uploads that never completed; no finished object is touched.
+
+  gdrive_key_id.sh
+      Read-only.  Prints the creation date of the devsuite-rawdata Kubernetes
+      secret and the private_key_id and client_email of the Google
+      service-account key it holds.  The key goes through a pipe and is never
+      printed or saved.  Use the key id to tell, in the Google Cloud console,
+      which of the account's keys is in use.

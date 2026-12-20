@@ -214,7 +214,7 @@ Xavier to run; the next one starts by checking that it worked.
    - Write Xavier a short checklist: in the Google Cloud console, project "PypeIt
      Devsuite", IAM and Admin, Service Accounts, the `devsuite` account, Keys.  Keep
      the key whose id the script printed and delete every other key.  Then delete the
-     stray key files you found, if he agrees they are copies.
+     stray key files you found, if he agrees they are copiesStyle and hand evaluation.
    Log your work.
 
 8. **Close out.**  Ask Xavier what he found in step 7 and whether a `READ` + `WRITE`

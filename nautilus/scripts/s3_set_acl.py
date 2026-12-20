@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """
-s3_set_acl.py: replace the pypeit bucket's ACL so that only the users in
-FULL_CONTROL_IDS keep full control, and every other grantee gets READ + WRITE.
+s3_set_acl.py: set the pypeit bucket's ACL, and add or remove bucket users.
 
 What it does
     Reads the live bucket ACL, builds the new ACL from it, and prints both side by
@@ -10,16 +9,25 @@ What it does
     ``put-bucket-acl --access-control-policy file://...``, reads the ACL back, and
     checks that it matches.
 
-    The new ACL keeps the Owner as it is, and copies every grantee's id, display
-    name, and type from the live ACL (nothing is retyped).  Nobody is added or
-    removed.  Users in FULL_CONTROL_IDS get one FULL_CONTROL grant; every other
-    grantee gets two grants, READ (list the bucket) and WRITE (create, overwrite,
-    and delete objects).  Reading objects is not part of either; the bucket policy
-    lets anyone read objects.
+    The new ACL keeps the Owner as it is and copies every existing grantee's id,
+    display name, and type from the live ACL (nothing is retyped).  --add adds a
+    user by Nautilus S3 user id; --remove removes one.  Permissions follow one
+    rule: users in FULL_CONTROL_IDS get one FULL_CONTROL grant; every other grantee
+    gets two grants, READ (list the bucket) and WRITE (create, overwrite, and delete
+    objects).  Reading objects is not part of either; the bucket policy lets anyone
+    read objects.  With no --add or --remove, the script only re-applies that rule
+    to the live grantees (and says "Nothing to do" if they already follow it).
 
-    It stops if the live grantees are not exactly EXPECTED_IDS, if the ACL has a
-    grantee that is not a CanonicalUser, or (with --execute) if the backup directory
-    holds no backup of the live ACL, made by s3_backup_access.sh.
+    It stops if the ACL has a grantee that is not a CanonicalUser; if --add names a
+    user who is already a grantee, or --remove one who is not; if the result would
+    not give the bucket owner FULL_CONTROL; or (with --execute) if the backup
+    directory holds no backup of the live ACL.  Make that backup first with
+    s3_backup_access.sh.
+
+    A Nautilus S3 user id is not always the Matrix or CILogon name; e.g. one user's
+    id is a base64 CILogon string.  Ask the user for the id their S3 credentials
+    belong to.  Ceph is expected to reject an id it does not know; the read-back
+    after --execute shows whether the grant took.
 
 Undo
     Put back the ACL saved by s3_backup_access.sh:
@@ -31,8 +39,10 @@ Undo
     repaired this way.
 
 Usage
-    nautilus/scripts/s3_set_acl.py [--execute] [--backup-dir DIR]
-    DIR defaults to $HOME/pypeit_s3_backup.
+    nautilus/scripts/s3_set_acl.py [--add ID [--name NAME]] [--remove ID]
+                                   [--execute] [--backup-dir DIR]
+    --add and --remove may each be given more than once.  DIR defaults to
+    $HOME/pypeit_s3_backup.
 
 Credentials: the caller's default aws profile (the bucket owner's).
 """
@@ -42,21 +52,13 @@ import datetime
 import json
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 ENDPOINT = 'https://s3-west.nrp-nautilus.io'
 BUCKET = 'pypeit'
 
-# Users who keep FULL_CONTROL (Q&A F2, 2026-12-19).
+# Users who have FULL_CONTROL (Q&A F2, 2026-12-19).  Everyone else gets READ + WRITE.
 FULL_CONTROL_IDS = ['profx', 'westfall']
-
-# The grantees the live ACL must have, exactly, for the script to go on (2026-12-19).
-# The long id is a CILogon user (display name Debora Pelliccia).
-EXPECTED_IDS = [
-    'profx', 'westfall', 'bradpholden', 'tbowerslowelledu',
-    'aHR0cDovL2NpbG9nb24ub3JnL3NlcnZlckEvdXNlcnMvNTE1MTAyMzE='
-]
 
 
 def run(cmd):
@@ -141,34 +143,26 @@ def grantees(acl):
 
 def check_live(acl):
     """
-    Stop unless the live ACL has exactly the expected grantees, all canonical users.
+    Stop unless every grantee of the live ACL is a canonical user.
 
     Parameters
     ----------
     acl : dict
         The live ACL.
     """
-    problems = []
-    for g in grantees(acl):
-        if g.get('Type') != 'CanonicalUser':
-            problems.append(f'grantee of type {g.get("Type")}: {g.get("URI", g.get("ID"))}')
-    live_ids = {g.get('ID') for g in grantees(acl) if g.get('Type') == 'CanonicalUser'}
-    for i in sorted(live_ids - set(EXPECTED_IDS)):
-        problems.append(f'unexpected grantee in the live ACL: {i}')
-    for i in sorted(set(EXPECTED_IDS) - live_ids):
-        problems.append(f'expected grantee missing from the live ACL: {i}')
-    for i in FULL_CONTROL_IDS:
-        if i not in EXPECTED_IDS:
-            problems.append(f'FULL_CONTROL user {i} is not in EXPECTED_IDS')
+    problems = [
+        f'grantee of type {g.get("Type")}: {g.get("URI", g.get("ID"))}'
+        for g in grantees(acl) if g.get('Type') != 'CanonicalUser'
+    ]
     if len(problems) > 0:
-        print('STOPPING: the live ACL is not what this script expects:', file=sys.stderr)
+        print('STOPPING: the live ACL has grants this script does not handle:',
+              file=sys.stderr)
         for p in problems:
             print('  ' + p, file=sys.stderr)
-        print('Update EXPECTED_IDS only if the difference is understood.', file=sys.stderr)
         sys.exit(1)
 
 
-def build_new_acl(acl):
+def build_new_acl(acl, add=None, names=None, remove=None):
     """
     Build the new ACL from the live one.
 
@@ -176,6 +170,13 @@ def build_new_acl(acl):
     ----------
     acl : dict
         The live ACL.
+    add : list of str, optional
+        Nautilus S3 user ids to add as grantees.
+    names : list of str, optional
+        Display names for the users in ``add``, in the same order.  Used only for
+        printing; Ceph fills in the real display name.
+    remove : list of str, optional
+        User ids to remove.
 
     Returns
     -------
@@ -183,12 +184,44 @@ def build_new_acl(acl):
         The new ACL: the same ``Owner``; ``FULL_CONTROL`` for the users in
         ``FULL_CONTROL_IDS``; ``READ`` and ``WRITE`` for every other grantee.
     """
+    add = [] if add is None else add
+    names = [] if names is None else names
+    remove = [] if remove is None else remove
+
+    live_ids = [g['ID'] for g in grantees(acl)]
+    problems = []
+    for i in add:
+        if i in live_ids:
+            problems.append(f'--add {i}: already a grantee')
+    for i in remove:
+        if i not in live_ids:
+            problems.append(f'--remove {i}: not a grantee')
+    for i in set(add) & set(remove):
+        problems.append(f'{i} is given to both --add and --remove')
+    if acl['Owner'].get('ID') in remove:
+        problems.append(f'--remove {acl["Owner"].get("ID")}: that is the bucket owner')
+    if len(problems) > 0:
+        sys.exit('STOPPING:\n  ' + '\n  '.join(problems))
+
+    users = [dict(g) for g in grantees(acl) if g['ID'] not in remove]
+    for k, i in enumerate(add):
+        g = {'ID': i, 'Type': 'CanonicalUser'}
+        if k < len(names):
+            g['DisplayName'] = names[k]
+        users.append(g)
+
     grants = []
-    for g in grantees(acl):
+    for g in users:
         perms = ['FULL_CONTROL'] if g['ID'] in FULL_CONTROL_IDS else ['READ', 'WRITE']
         for p in perms:
             grants.append({'Grantee': dict(g), 'Permission': p})
-    return {'Owner': dict(acl['Owner']), 'Grants': grants}
+    new = {'Owner': dict(acl['Owner']), 'Grants': grants}
+
+    owner = acl['Owner'].get('ID')
+    if (owner, 'FULL_CONTROL') not in grant_set(new)[1]:
+        sys.exit(f'STOPPING: the new ACL would not give the owner ({owner}) FULL_CONTROL; '
+                 'add the owner to FULL_CONTROL_IDS.')
+    return new
 
 
 def show(old, new):
@@ -203,12 +236,15 @@ def show(old, new):
         The new ACL.
     """
     def perms(acl, gid):
-        return '+'.join(g['Permission'] for g in acl['Grants'] if g['Grantee'].get('ID') == gid)
+        p = '+'.join(g['Permission'] for g in acl['Grants'] if g['Grantee'].get('ID') == gid)
+        return '-' if len(p) == 0 else p
 
     print(f'Owner: {old["Owner"].get("ID")} ({old["Owner"].get("DisplayName")})'
           f'  ->  {new["Owner"].get("ID")}')
     print(f'  {"grantee":<20} {"id":<24} {"live":<14} {"new":<14}')
-    for g in grantees(old):
+    everyone = grantees(old) + [g for g in grantees(new)
+                                if g['ID'] not in [h['ID'] for h in grantees(old)]]
+    for g in everyone:
         gid = g['ID']
         short = gid if len(gid) <= 24 else gid[:21] + '...'
         print(f'  {str(g.get("DisplayName")):<20} {short:<24} {perms(old, gid):<14} '
@@ -247,9 +283,18 @@ def main():
     Run the script; see the module docstring.
     """
     parser = argparse.ArgumentParser(
-        description='Replace the pypeit bucket ACL: FULL_CONTROL for '
-                    f'{", ".join(FULL_CONTROL_IDS)}, READ + WRITE for everyone else.'
+        description='Set the pypeit bucket ACL: FULL_CONTROL for '
+                    f'{", ".join(FULL_CONTROL_IDS)}, READ + WRITE for every other grantee.  '
+                    'Optionally add or remove grantees.  Prints the plan; changes nothing '
+                    'without --execute.'
     )
+    parser.add_argument('--add', action='append', default=[], metavar='ID',
+                        help='Nautilus S3 user id to add (READ + WRITE unless listed in '
+                             'FULL_CONTROL_IDS).  May be repeated.')
+    parser.add_argument('--name', action='append', default=[], metavar='NAME',
+                        help='Display name for the matching --add, for the printout only.')
+    parser.add_argument('--remove', action='append', default=[], metavar='ID',
+                        help='User id to remove from the ACL.  May be repeated.')
     parser.add_argument('--execute', default=False, action='store_true',
                         help='Apply the new ACL.  Without it, only print the plan.')
     parser.add_argument('--backup-dir', type=Path, default=Path.home() / 'pypeit_s3_backup',
@@ -258,7 +303,7 @@ def main():
 
     live = get_live_acl()
     check_live(live)
-    new = build_new_acl(live)
+    new = build_new_acl(live, add=args.add, names=args.name, remove=args.remove)
     print()
     show(live, new)
     print()
