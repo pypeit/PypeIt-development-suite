@@ -4,6 +4,9 @@
 # User-defined execution parameters
 [rdx]
     spectrograph = apf_levy
+[calibrations]
+    [[wavelengths]]
+        min_frac_med_width = 0.3
 
 # Setup
 setup read
