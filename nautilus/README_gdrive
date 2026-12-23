@@ -17,7 +17,16 @@ Accessing Google Drive from Nautilus requires a service account. To create one:
 12 Select Json and Create. It will download a new key file.  If you lose this file, you will have to create a new key.
 13 Now using kubectl, set that key as "credentials" under the "devsuite-rawdata" secret.
     kubectl create secret generic devsuite-rawdata --from-file=credentials=<path to secret>
+   Once the secret is created, delete the downloaded key file.  The secret is now the
+   only copy that is needed; a stray copy on a laptop is a key that can leak.
 14 Now share the devsuite RAW_DATA and CALIBS directory with the e-mail address associated with the service account. It will be
    something like: devsuite@pypeit-devsuite.iam.gserviceaccount.com
+   Share them as Viewer, not Editor.  The jobs only read from Google Drive, and an
+   Editor role would let a leaked key change or delete the authoritative data.
+
+Replacing a key: create the new key (steps 10-12), replace the secret (step 13), and
+then delete the old key in the Google Cloud console (IAM and Admin, Service Accounts,
+the account, Keys).  An old key stays valid until it is deleted.  Only the key in the
+current secret should exist.
 
 See rclone.conf for how to get rclone to use this account.

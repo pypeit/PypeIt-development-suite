@@ -1,0 +1,62 @@
+Scripts for administering the pypeit bucket on Nautilus S3
+(https://s3-west.nrp-nautilus.io) and the dev-suite's Google Drive access.
+
+Background: ../s3_access_issue.md.
+
+Rules for every script here:
+  - a header comment says what it does and how to undo it;
+  - it stops on the first error and prints each command before running it;
+  - it holds no credentials (it uses the caller's aws profile or kubectl context);
+  - a script that changes anything only prints its plan unless given --execute.
+
+Order of use: run s3_backup_access.sh before any change; the scripts that change
+the policy or ACL refuse --execute without its backup.  The procedures are in
+../README_s3.
+
+Scripts:
+
+  s3_backup_access.sh [dir]
+      Read-only.  Saves the bucket policy and ACL to timestamped JSON files in
+      dir (default $HOME/pypeit_s3_backup) and prints the commands that would
+      restore them.  Run it before any change to the policy or ACL.
+
+  s3_apply_policy.sh [--execute] [--backup-dir DIR]
+      Replaces the bucket policy with ../s3_pypeit_policy.json (read-only:
+      s3:GetObject for everyone).  Without --execute it shows the live and new
+      policies and the plan.  Refuses if the file grants anything but
+      s3:GetObject, and refuses --execute unless DIR (default
+      $HOME/pypeit_s3_backup) holds a backup of the live policy.  Prints the undo
+      command.
+
+  s3_verify_access.sh [--read-only]
+      Checks anonymous access: reads of RAW_DATA/manifest.json and of a
+      Reports/ object without a public-read ACL return 200; listing, PUT, and
+      DELETE return 403.  The PUT and DELETE checks create and remove the
+      script's own test objects (policy-test-<stamp>, Logs/policy-test-<stamp>);
+      --read-only skips them.  Prints PASS/FAIL, exits non-zero on any FAIL, and
+      writes a log to $HOME/pypeit_s3_backup/verify_<stamp>.log.
+
+  s3_set_acl.py [--add ID [--name NAME]] [--remove ID] [--execute] [--backup-dir DIR]
+      Sets the bucket ACL, and adds or removes bucket users.  Rebuilds the whole
+      ACL from the live one: FULL_CONTROL for the users in FULL_CONTROL_IDS
+      (profx, westfall), READ + WRITE for every other grantee; the owner and
+      existing grantees' ids and display names are copied from the live ACL.
+      Without --execute it shows the live and new ACL and the plan.  Stops on a
+      non-user grantee, an --add of an existing grantee, a --remove of a
+      non-grantee or of the owner; refuses --execute without a backup of the
+      live ACL in DIR (default $HOME/pypeit_s3_backup).  With --execute it saves
+      the new ACL as DIR/pypeit_acl_new_<stamp>.json, applies it, and reads it
+      back.  Prints the undo command.
+
+  s3_abort_multipart.sh [--execute]
+      Lists the bucket's incomplete multipart uploads (all pages): start date,
+      initiator, key.  With --execute it aborts every one started more than 7
+      days ago and lists what remains.  Cannot be undone, but only removes the
+      parts of uploads that never completed; no finished object is touched.
+
+  gdrive_key_id.sh
+      Read-only.  Prints the creation date of the devsuite-rawdata Kubernetes
+      secret and the private_key_id and client_email of the Google
+      service-account key it holds.  The key goes through a pipe and is never
+      printed or saved.  Use the key id to tell, in the Google Cloud console,
+      which of the account's keys is in use.
